@@ -2,8 +2,9 @@ import Link from "next/link";
 import { getCtx } from "@/lib/session";
 import { loadCatalog } from "@/lib/data/catalog";
 import { eur, pct, label } from "@/lib/format";
-import { PageHeader, Flash, Card, Allergens, FeuBadge, F, Options, Empty, inputCls, btnCls, th, td, tdNum, type SP } from "@/components/ui/kit";
-import { createRecipe } from "../actions";
+import { PageHeader, Flash, Card, Allergens, FeuBadge, Empty, th, td, tdNum, type SP } from "@/components/ui/kit";
+import { createRecipeSheet } from "../actions";
+import { RecipeSheetForm } from "./sheet-form";
 import { RefTabs } from "../tabs";
 
 const KINDS: [string, string][] = [["PATON", "Niveau 2 · Semi-fini / pâton"], ["PRODUIT_FINI", "Niveau 3 · Produit fini"], ["COFFRET", "Niveau 3 · Coffret / pack"], ["ABONNEMENT", "Niveau 3 · Formule abonnement"], ["KIT_ATELIER", "Niveau 4 · Kit atelier (par participant)"]];
@@ -18,13 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <RefTabs current="/referentiel/recettes" />
       <Flash sp={sp} />
       <Card title="Nouvelle recette" className="mb-4">
-        <form action={createRecipe} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <F label="Nom" className="lg:col-span-2"><input name="name" required className={inputCls} /></F>
-          <F label="Niveau / type" className="lg:col-span-2"><select name="kind" className={inputCls}><Options items={KINDS} /></select></F>
-          <F label="TVA"><select name="vat_rate" defaultValue="5.5" className={inputCls}><Options items={[["5.5", "5,5 %"], ["10", "10 %"], ["20", "20 %"]]} /></select></F>
-          <F label="Rendement (unités / lot)"><input name="yield_units" defaultValue="1" inputMode="decimal" className={inputCls} /></F>
-          <div className="lg:col-span-6"><button className={btnCls}>Créer et composer</button></div>
-        </form>
+        <RecipeSheetForm action={createRecipeSheet} submitLabel="Créer la recette" />
       </Card>
       {KINDS.map(([k, l]) => {
         const rs = cat.recipes.filter((r) => r.kind === k);

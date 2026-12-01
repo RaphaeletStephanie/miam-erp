@@ -720,6 +720,18 @@ export type Database = {
       }
       recipes: {
         Row: {
+          description: string | null
+          yield_label: string
+          prep_min: number | null
+          bake_min: number | null
+          bake_temp_c: number | null
+          rest_min: number | null
+          sheet_ingredients: NonNullable<Json>
+          steps: NonNullable<Json>
+          tips: string | null
+          ddm_value: number | null
+          ddm_unit: string | null
+          utensils: string[]
           bake_loss_pct: number
           composition: NonNullable<Json>
           created_at: string
@@ -744,6 +756,18 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          description?: string | null
+          yield_label?: string
+          prep_min?: number | null
+          bake_min?: number | null
+          bake_temp_c?: number | null
+          rest_min?: number | null
+          sheet_ingredients?: NonNullable<Json>
+          steps?: NonNullable<Json>
+          tips?: string | null
+          ddm_value?: number | null
+          ddm_unit?: string | null
+          utensils?: string[]
           bake_loss_pct?: number
           composition?: NonNullable<Json>
           created_at?: string
@@ -767,6 +791,18 @@ export type Database = {
           yield_units?: number
         }
         Update: {
+          description?: string | null
+          yield_label?: string
+          prep_min?: number | null
+          bake_min?: number | null
+          bake_temp_c?: number | null
+          rest_min?: number | null
+          sheet_ingredients?: NonNullable<Json>
+          steps?: NonNullable<Json>
+          tips?: string | null
+          ddm_value?: number | null
+          ddm_unit?: string | null
+          utensils?: string[]
           bake_loss_pct?: number
           composition?: NonNullable<Json>
           created_at?: string
