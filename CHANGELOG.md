@@ -1,4 +1,7 @@
 # Changelog
+## 1.0.3 — 2026-12-01
+- Générateur de recettes autonome : connexion intégrée à la page, configuration Supabase (URL + clé publishable) dans le fichier, page exclue du proxy, route `/api/generateur-config` supprimée. Il ne dépend plus du code de l'outil ; session toujours partagée (cookies).
+- Landing : la carte « Générateur recettes » redevient un lien vers la page.
 ## 1.0.2 — 2026-12-01
 - Migration `006_is_fictitious` : marqueur `is_fictitious` sur `ingredients` et `recipes`.
 - Données fictives exclues de tous les calculs (`excludeFictitious`, `lib/engine/fictitious.ts`, testé) via `loadCatalog` ; visibles dans le référentiel (`withFictitious: true`) et dans le générateur (mention « Fictive »).

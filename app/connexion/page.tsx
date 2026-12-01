@@ -39,7 +39,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         <Module icon="⭐" title="Mon espace"><LoginForm err={err} /></Module>
         <Module icon="👩‍🍳" title="Espace Stéphanie"><LoginForm err={err} /></Module>
         <Module icon="✏️" title="Générateur recettes">
-          <LoginForm err={err} next="/generateur-recettes.html" />
+          <a href="/generateur-recettes.html" className={btnCls + " mt-auto block w-full py-2 text-center"}>
+            Ouvrir le générateur
+          </a>
         </Module>
       </div>
     </main>

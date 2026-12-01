@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>M.I.A.M. — Générateur de recettes</title>
-  <script src="/api/generateur-config"></script>
   <script type="module">
+    // Page autonome : ne dépend pas du code de l'outil (ni proxy, ni API).
+    // Clé publishable = publique par conception (droits appliqués par la RLS). Session en cookies, partagée avec l'outil.
     import { createBrowserClient } from 'https://cdn.jsdelivr.net/npm/@supabase/ssr@0.12.7/+esm';
-    window.sb = createBrowserClient(window.MIAM_SB.url, window.MIAM_SB.key);
+    window.sb = createBrowserClient('https://prgcwjxptyskcmhmujxz.supabase.co', 'sb_publishable_HuNxpyF80-MNJQhO2BYegw_PJ_zo4AE');
     window.startGenerateur();
   </script>
   <style>
@@ -688,7 +689,7 @@ document.getElementById('login-pass').addEventListener('keydown', e => {
 
 async function doLogout() {
   await sb.auth.signOut();
-  location.href = '/connexion';
+  location.reload();
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1084,7 +1085,7 @@ function esc(s) {
 // ═══════════════════════════════════════════════════════════════════
 window.startGenerateur = async function () {
   const { data: { user } } = await sb.auth.getUser();
-  if (!user) { location.href = '/connexion'; return; }
+  if (!user) { document.getElementById('login-screen').style.display = ''; return; }
   showApp(user);
 };
 </script>
