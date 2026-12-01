@@ -5,7 +5,8 @@ import { loadCatalog } from "@/lib/data/catalog";
 import { ingredientLineCost, unitCogs, finishedUnitsIn, htFromTtc } from "@/lib/engine";
 import { eur, pct, label, nb } from "@/lib/format";
 import { PageHeader, Flash, Card, Allergens, FeuBadge, F, Options, Kpi, Empty, inputCls, btnCls, btnDanger, btnGhost, th, td, tdNum, type SP } from "@/components/ui/kit";
-import { updateRecipe, deleteRecipe, addItem, updateItem, removeItem } from "../../actions";
+import { updateRecipe, deleteRecipe, addItem, updateItem, removeItem, updateRecipeSheet } from "../../actions";
+import { RecipeSheetForm, type SheetIngredient } from "../sheet-form";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
@@ -33,7 +34,17 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <Kpi label="Cookies contenus" value={nb(cookies)} hint={usedBy.length ? `Utilisé dans : ${usedBy.join(", ")}` : undefined} />
       </div>
 
-      <Card title="Nomenclature" className="mb-4">
+      <Card title="Fiche recette" className="mb-4">
+        <RecipeSheetForm action={updateRecipeSheet} submitLabel="Enregistrer la fiche" defaults={{
+          id: r.id, name: r.name, description: r.description, yield_units: r.yield_units, yield_label: r.yield_label,
+          prep_min: r.prep_min, bake_min: r.bake_min, bake_temp_c: r.bake_temp_c, rest_min: r.rest_min,
+          sheet_ingredients: (Array.isArray(r.sheet_ingredients) ? r.sheet_ingredients : []) as SheetIngredient[],
+          steps: (Array.isArray(r.steps) ? r.steps : []) as string[], tips: r.tips,
+          ddm_value: r.ddm_value, ddm_unit: r.ddm_unit, utensils: r.utensils,
+        }} />
+      </Card>
+
+      <Card title="Nomenclature (coût matière : ingrédients du référentiel)" className="mb-4">
         {items.length === 0 ? <Empty>Aucun composant.</Empty> : (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -91,13 +102,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </Card>
       )}
 
-      <Card title="Fiche" className="mb-4">
+      <Card title="Paramètres commerciaux" className="mb-4">
         <form action={updateRecipe} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <input type="hidden" name="id" value={r.id} />
-          <F label="Nom" className="lg:col-span-2"><input name="name" required defaultValue={r.name} className={inputCls} /></F>
+          <input type="hidden" name="name" value={r.name} /><input type="hidden" name="yield_units" value={r.yield_units} /><input type="hidden" name="shelf_life_days" value={r.shelf_life_days ?? ""} />
           <F label="Type"><select name="kind" defaultValue={r.kind} className={inputCls}><Options items={[["PATON", "Pâton"], ["PRODUIT_FINI", "Produit fini"], ["COFFRET", "Coffret"], ["ABONNEMENT", "Abonnement"], ["KIT_ATELIER", "Kit atelier"]]} /></select></F>
           <F label="TVA"><select name="vat_rate" defaultValue={String(r.vat_rate)} className={inputCls}><Options items={[["5.5", "5,5 %"], ["10", "10 %"], ["20", "20 %"]]} /></select></F>
-          <F label="Rendement (unités / lot)"><input name="yield_units" defaultValue={r.yield_units} className={inputCls} /></F>
           <F label="Poids unitaire (g)"><input name="unit_weight_g" defaultValue={r.unit_weight_g ?? ""} className={inputCls} /></F>
           <F label="Perte cuisson %"><input name="bake_loss_pct" defaultValue={r.bake_loss_pct} className={inputCls} /></F>
           <F label={r.kind === "ABONNEMENT" ? "Prix formule TTC" : "Prix boutique TTC"}><input name="price_ttc" defaultValue={r.price_ttc ?? ""} className={inputCls} /></F>
@@ -107,7 +117,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <F label="Seuil vert ≤ %"><input name="feu_green_max" defaultValue={nb(r.feu_green_max * 100)} className={inputCls} /></F>
           <F label="Seuil orange ≤ %"><input name="feu_orange_max" defaultValue={nb(r.feu_orange_max * 100)} className={inputCls} /></F>
           <F label="Prévision boutique / jour"><input name="daily_shop_forecast" defaultValue={r.daily_shop_forecast} className={inputCls} /></F>
-          <F label="DLC/DDM (jours)"><input name="shelf_life_days" defaultValue={r.shelf_life_days ?? ""} className={inputCls} /></F>
           <label className="flex items-end gap-1.5 text-sm"><input type="checkbox" name="is_active" defaultChecked={r.is_active} /> Actif</label>
           <F label="Composition libre (JSON : assortiment variable)" className="lg:col-span-3"><textarea name="composition" rows={2} defaultValue={JSON.stringify(r.composition)} className={inputCls + " font-mono text-xs"} /></F>
           <F label="Notes" className="lg:col-span-3"><textarea name="notes" rows={2} defaultValue={r.notes ?? ""} className={inputCls} /></F>

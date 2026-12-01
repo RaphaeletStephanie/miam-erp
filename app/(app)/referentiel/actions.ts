@@ -4,7 +4,7 @@ import { getCtx } from "@/lib/session";
 import { act, check, str, reqStr, num, reqNum, int, bool, list, UserError } from "@/lib/forms";
 import type { Database } from "@/types/database";
 import { loadCatalog } from "@/lib/data/catalog";
-import { buildBom, unitCogs } from "@/lib/engine";
+import { buildBom, unitCogs, ddmToDays, type DdmUnit } from "@/lib/engine";
 
 type E = Database["public"]["Enums"];
 
@@ -66,6 +66,61 @@ function recipeFields(f: FormData) {
     is_active: f.has("is_active") ? bool(f, "is_active") : true,
     notes: str(f, "notes"),
   };
+}
+
+/** Fiche recette (formulaire labo) : description, temps, ingrédients libres, étapes, DDM, ustensiles. */
+function sheetFields(f: FormData) {
+  const qty = f.getAll("ing_qty"), unit = f.getAll("ing_unit"), name = f.getAll("ing_name"), usage = f.getAll("ing_usage");
+  const sheet_ingredients = name.map((n, i) => ({
+    qty: (() => { const q = String(qty[i] ?? "").trim().replace(",", "."); if (!q) return null; const x = Number(q); if (!isFinite(x) || x < 0) throw new UserError(`Quantité invalide : ${n}`); return x; })(),
+    unit: String(unit[i] ?? "g"), name: String(n).trim(), usage: String(usage[i] ?? ""),
+  })).filter((x) => x.name !== "");
+  const steps = list(f, "step").map((s) => s.trim()).filter(Boolean);
+  const yield_units = reqNum(f, "yield_units", "Quantité programmée");
+  if (yield_units <= 0) throw new UserError("Quantité programmée > 0");
+  const ddm_value = int(f, "ddm_value");
+  const ddm_unit = ddm_value ? ((str(f, "ddm_unit") ?? "JOURS") as DdmUnit) : null;
+  const nonNeg = (k: string, l: string) => { const x = int(f, k); if (x != null && x < 0) throw new UserError(`${l} ≥ 0`); return x; };
+  return {
+    name: reqStr(f, "name", "Nom de la recette"),
+    description: str(f, "description"),
+    yield_units,
+    yield_label: str(f, "yield_label") ?? "cookies",
+    prep_min: nonNeg("prep_min", "Temps de préparation"),
+    bake_min: nonNeg("bake_min", "Temps de cuisson"),
+    bake_temp_c: nonNeg("bake_temp_c", "Température"),
+    rest_min: nonNeg("rest_min", "Temps de repos"),
+    sheet_ingredients,
+    steps,
+    tips: str(f, "tips"),
+    ddm_value: ddm_value || null,
+    ddm_unit,
+    shelf_life_days: ddmToDays(ddm_value, ddm_unit),
+    utensils: list(f, "utensils"),
+  };
+}
+
+export async function createRecipeSheet(f: FormData) {
+  let newId = "";
+  try {
+    const { supabase, active } = await getCtx();
+    const r = check(await supabase.from("recipes").insert({ ...sheetFields(f), kind: "PRODUIT_FINI", vat_rate: 5.5, updated_by: active.id }).select("id").single(), "Création");
+    newId = r!.id;
+  } catch (e) {
+    await act("/referentiel/recettes", async () => { throw e; });
+  }
+  revalidatePath("/", "layout");
+  await act(`/referentiel/recettes/${newId}`, async () => "Recette créée");
+}
+
+export async function updateRecipeSheet(f: FormData) {
+  const id = reqStr(f, "id");
+  await act(`/referentiel/recettes/${id}`, async () => {
+    const { supabase, active } = await getCtx();
+    check(await supabase.from("recipes").update({ ...sheetFields(f), updated_by: active.id }).eq("id", id), "Mise à jour");
+    revalidatePath("/", "layout");
+    return "Fiche recette enregistrée";
+  });
 }
 
 export async function createRecipe(f: FormData) {
