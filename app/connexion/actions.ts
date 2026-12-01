@@ -10,7 +10,9 @@ export async function signIn(form: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) redirect("/connexion?err=" + encodeURIComponent("Connexion refusée : vérifiez l'e-mail et le mot de passe."));
-  redirect("/");
+  // Destination interne uniquement (ex. générateur de recettes)
+  const next = String(form.get("next") ?? "");
+  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
 }
 
 export async function signOut() {

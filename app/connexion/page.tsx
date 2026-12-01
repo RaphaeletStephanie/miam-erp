@@ -15,9 +15,10 @@ function Module({ icon, title, children }: { icon: string; title: string; childr
   );
 }
 
-function LoginForm({ err }: { err?: string }) {
+function LoginForm({ err, next }: { err?: string; next?: string }) {
   return (
     <form action={signIn} className="space-y-4">
+      {next && <input type="hidden" name="next" value={next} />}
       <label className="block text-sm">E-mail<input name="email" type="email" required autoComplete="email" className={inputCls + " mt-1"} /></label>
       <label className="block text-sm">Mot de passe<input name="password" type="password" required autoComplete="current-password" className={inputCls + " mt-1"} /></label>
       {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
@@ -38,9 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         <Module icon="⭐" title="Mon espace"><LoginForm err={err} /></Module>
         <Module icon="👩‍🍳" title="Espace Stéphanie"><LoginForm err={err} /></Module>
         <Module icon="✏️" title="Générateur recettes">
-          <a href="https://miam-chi.vercel.app/generateur-recettes.html" className={btnCls + " mt-auto block w-full py-2 text-center"}>
-            Ouvrir le générateur
-          </a>
+          <LoginForm err={err} next="/generateur-recettes.html" />
         </Module>
       </div>
     </main>
