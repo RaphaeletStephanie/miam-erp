@@ -8,7 +8,12 @@
     // Page autonome : ne dépend pas du code de l'outil (ni proxy, ni API).
     // Clé publishable = publique par conception (droits appliqués par la RLS). Session en cookies, partagée avec l'outil.
     import { createBrowserClient } from 'https://cdn.jsdelivr.net/npm/@supabase/ssr@0.12.7/+esm';
+    // Moteur de coût (lib/engine) compilé par `npm run build:engine` — même code que l'application,
+    // aucune formule dupliquée. Fichier absent (app non déployée) : la page reste utilisable (secours).
+    let Engine = null;
+    try { Engine = await import('/engine/index.js'); } catch (e) { console.warn('Moteur indisponible :', e); }
     window.sb = createBrowserClient('https://prgcwjxptyskcmhmujxz.supabase.co', 'sb_publishable_HuNxpyF80-MNJQhO2BYegw_PJ_zo4AE');
+    window.Engine = Engine;
     window.startGenerateur();
   </script>
   <style>
@@ -155,17 +160,17 @@
       filter: brightness(0) invert(1);
       opacity: 0.92;
     }
-    .header-right { display: flex; align-items: center; gap: 1rem; }
+    .header-right { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
     .user-info { font-size: 0.8rem; opacity: 0.75; }
     .btn-logout {
       background: transparent; border: 1px solid rgba(255,255,255,0.3);
       color: var(--creme); border-radius: var(--radius);
       padding: 0.3rem 0.7rem; font-size: 0.8rem; font-family: inherit;
-      cursor: pointer; transition: background 0.15s;
+      cursor: pointer; transition: background 0.15s; text-decoration: none; display: inline-flex; align-items: center;
     }
     .btn-logout:hover { background: rgba(255,255,255,0.1); }
 
-    .container { max-width: 940px; margin: 0 auto; padding: 1.5rem 1rem; }
+    .container { max-width: 980px; margin: 0 auto; padding: 1.5rem 1rem; }
 
     .card {
       background: var(--blanc); border: 1px solid var(--bord);
@@ -208,39 +213,79 @@
     .full { grid-column: 1 / -1; }
     .span-2 { grid-column: span 2; }
 
-    /* Tableau ingrédients */
-    .ingr-header {
+    /* Bandeau mode secours */
+    .secours-banner {
+      display: none; align-items: flex-start; gap: 0.6rem;
+      background: var(--rouge-clair); border: 1px solid #FECACA; color: var(--rouge);
+      border-radius: var(--radius); padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.85rem;
+    }
+
+    /* Tableau ingrédients (v2) */
+    .ingr2-header {
       display: grid;
-      grid-template-columns: 90px 90px 1fr 130px 32px;
+      grid-template-columns: 80px 80px 1fr 110px 90px 32px;
       gap: 0.5rem;
       font-size: 0.72rem; font-weight: 700; color: var(--brun-clair);
       text-transform: uppercase; letter-spacing: 0.04em;
       padding-bottom: 0.3rem; border-bottom: 1px solid var(--bord);
       margin-bottom: 0.5rem;
     }
-    @media (max-width: 700px) { .ingr-header { display: none; } }
+    @media (max-width: 760px) { .ingr2-header { display: none; } }
 
-    .ingr-row {
+    .ingr2-row {
       display: grid;
-      grid-template-columns: 90px 90px 1fr 130px 32px;
-      gap: 0.5rem; align-items: center; margin-bottom: 0.4rem;
+      grid-template-columns: 80px 80px 1fr 110px 90px 32px;
+      gap: 0.5rem; align-items: center; margin-bottom: 0.5rem;
+      position: relative;
     }
-    @media (max-width: 700px) {
-      .ingr-row { grid-template-columns: 1fr 1fr; }
-      .ingr-row .i-name { grid-column: 1 / -1; }
+    @media (max-width: 760px) {
+      .ingr2-row { grid-template-columns: 1fr 1fr; }
+      .ingr2-row .i2-ref { grid-column: 1 / -1; }
+      .ingr2-row .i2-cost { grid-column: 1 / -1; }
     }
-    .ingr-row input, .ingr-row select {
+    .ingr2-row input, .ingr2-row select {
       border: 1px solid var(--bord); border-radius: var(--radius);
       padding: 0.35rem 0.5rem; font-size: 0.85rem; font-family: inherit;
       color: var(--brun); background: var(--creme); width: 100%;
     }
-    .ingr-row input:focus, .ingr-row select:focus {
-      outline: none; border-color: var(--ambre);
+    .ingr2-row input:focus, .ingr2-row select:focus { outline: none; border-color: var(--ambre); }
+    .ingr2-row select:disabled { opacity: 0.6; }
+    .i2-cost { font-size: 0.78rem; text-align: right; color: var(--brun-clair); white-space: nowrap; }
+
+    .i2-ref { position: relative; }
+    .dd {
+      position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 50;
+      background: var(--blanc); border: 1px solid var(--bord); border-radius: var(--radius);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.12); max-height: 220px; overflow-y: auto;
     }
+    .dd-item { padding: 0.4rem 0.6rem; font-size: 0.85rem; cursor: pointer; }
+    .dd-item:hover { background: var(--creme); }
+    .dd-create { color: var(--ambre); font-weight: 600; border-top: 1px solid var(--bord); }
+    .dd-tag { font-size: 0.68rem; font-weight: 700; padding: 0.05rem 0.3rem; border-radius: 3px; background: var(--ambre-clair); color: var(--ambre); margin-left: 0.3rem; }
+    .dd-tag-fictif { background: var(--rouge-clair); color: var(--rouge); }
+
+    .ref-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
+    .ref-name { font-weight: 600; }
+    .ref-change { border: none; background: none; color: var(--brun-clair); font-size: 0.75rem; text-decoration: underline; cursor: pointer; font-family: inherit; padding: 0; }
+    .chip { font-size: 0.68rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 999px; background: var(--creme); border: 1px solid var(--bord); color: var(--brun-clair); white-space: nowrap; }
+    .chip-fictif { background: var(--rouge-clair); border-color: #FECACA; color: var(--rouge); }
+    .chip-warn { background: var(--ambre-clair); border-color: #FCD34D; color: #92400E; }
+    .chip-ok { background: var(--vert-clair); border-color: #BBF7D0; color: var(--vert); }
+    .warn-dot { color: var(--rouge); font-weight: 700; cursor: help; }
 
     .ust-grid { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
     .ust-grid label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--brun); }
     .ust-grid input { width: auto; }
+
+    /* Équipements */
+    .equip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem 1rem; }
+    .equip-item { display: flex; flex-direction: column; gap: 0.25rem; }
+    .equip-item > label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; }
+    .equip-note { font-size: 0.8rem; padding: 0.3rem 0.5rem; border: 1px solid var(--bord); border-radius: var(--radius); background: var(--creme); font-family: inherit; margin-left: 1.5rem; }
+
+    /* Allergènes */
+    .allergen-note { font-size: 0.78rem; color: var(--brun-clair); font-style: italic; margin-top: 0.4rem; }
+    .allergen-chip { display: inline-block; background: #FFF7ED; border: 1px solid #FED7AA; color: #9A3412; border-radius: 999px; padding: 0.15rem 0.6rem; font-size: 0.8rem; font-weight: 600; margin: 0.15rem; }
 
     /* Étapes */
     .step-row {
@@ -320,6 +365,7 @@
       opacity: 0; transform: translateY(0.5rem);
       transition: opacity 0.2s, transform 0.2s;
       pointer-events: none; z-index: 999;
+      max-width: min(90vw, 420px);
     }
     .toast.show { opacity: 1; transform: translateY(0); }
     .toast.ok { background: var(--vert); }
@@ -382,6 +428,19 @@
     }
     #save-overlay .cookie-spin { font-size: 3rem; animation: spin 1s linear infinite; }
     #save-overlay .save-msg { font-weight: 700; color: var(--brun); }
+
+    /* Modale création ingrédient */
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 400;
+      background: rgba(61,43,31,0.45);
+      display: none; align-items: center; justify-content: center; padding: 1.5rem;
+    }
+    .modal-card {
+      background: var(--blanc); border-radius: 10px; padding: 1.5rem;
+      width: 100%; max-width: 380px; box-shadow: 0 12px 32px rgba(0,0,0,0.25);
+      display: flex; flex-direction: column; gap: 0.75rem;
+    }
+    .modal-card h3 { font-size: 1rem; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -415,17 +474,42 @@
   <div class="save-msg">Enregistrement en cours…</div>
 </div>
 
+<!-- ─── MODALE CRÉATION INGRÉDIENT ────────────────────────────────────────── -->
+<div id="create-ing-overlay" class="modal-overlay">
+  <div class="modal-card">
+    <h3>Créer dans le référentiel</h3>
+    <div class="field"><label for="ci-name">Nom</label><input type="text" id="ci-name" /></div>
+    <div class="field"><label for="ci-kind">Type</label>
+      <select id="ci-kind"><option value="INGREDIENT">Ingrédient</option><option value="EMBALLAGE">Emballage</option></select>
+    </div>
+    <div class="field"><label for="ci-unit">Unité d'achat</label>
+      <select id="ci-unit"><option value="KG">kg</option><option value="L">L</option><option value="PIECE">pièce</option></select>
+    </div>
+    <p class="text-sm">Aucun prix n'est saisi ici : l'ingrédient est créé « à compléter » (prix à renseigner dans le référentiel) et tout coût qui en dépend s'affichera comme non fiable d'ici là.</p>
+    <div class="actions-bar" style="margin-top:0;padding-top:0;border-top:none">
+      <button class="btn btn-success" onclick="confirmCreateIngredient()">Créer</button>
+      <button class="btn btn-secondary" onclick="closeCreateIngredient()">Annuler</button>
+    </div>
+  </div>
+</div>
+
 <!-- ─── APP ──────────────────────────────────────────────────────────────── -->
 <div id="app">
   <header>
     <img src="/logo-blason.png" alt="M.I.A.M." class="header-logo" />
     <div class="header-right">
+      <a class="btn-logout" href="/referentiel/recettes/reprise" target="_blank" rel="noopener" title="Dans l'application — nécessite qu'elle soit en ligne">↻ Reprise des recettes</a>
       <span class="user-info" id="header-user"></span>
       <button class="btn-logout" onclick="doLogout()">Déconnexion</button>
     </div>
   </header>
 
   <div class="container">
+
+    <div class="secours-banner" id="secours-banner">
+      <span>⚠️</span>
+      <span>Référentiel (ingrédients, pâtons, équipements) injoignable : mode secours activé. Saisissez vos ingrédients en texte libre — ils seront marqués « à lier » et pourront être reliés plus tard depuis l'écran de reprise, une fois la connexion rétablie.</span>
+    </div>
 
     <!-- FORMULAIRE -->
     <div class="card" id="form-card">
@@ -452,7 +536,7 @@
       <div class="grid-4" style="margin-bottom:0.75rem">
         <div class="field">
           <label for="f-yield">Quantité programmée</label>
-          <input type="number" id="f-yield" placeholder="10" min="0" step="1" />
+          <input type="number" id="f-yield" placeholder="10" min="0" step="1" oninput="scheduleRecalc()" />
         </div>
         <div class="field">
           <label for="f-yield-unit">Unité</label>
@@ -483,18 +567,25 @@
       <hr />
 
       <!-- Ingrédients -->
-      <div class="section-h3">🧂 Ingrédients</div>
+      <div class="section-h3">🧂 Ingrédients &amp; sous-recettes (pâtons)</div>
 
-      <div class="ingr-header">
+      <div class="ingr2-header">
         <span>Quantité</span>
         <span>Unité</span>
-        <span>Nom de l'ingrédient</span>
+        <span>Ingrédient / pâton</span>
         <span>Utilisation</span>
+        <span>Coût</span>
         <span></span>
       </div>
 
       <div id="ingr-list"></div>
-      <button class="btn-add" onclick="addIngredient()">+ Ajouter un ingrédient</button>
+      <button class="btn-add" onclick="addIngredientRow()">+ Ajouter une ligne</button>
+
+      <hr />
+
+      <!-- Équipements -->
+      <div class="section-h3">⚙️ Équipements nécessaires</div>
+      <div id="equip-list" class="equip-grid"></div>
 
       <hr />
 
@@ -523,7 +614,7 @@
           </select>
         </div>
         <div class="field full">
-          <label>Ustensiles</label>
+          <label>Petits ustensiles</label>
           <div id="ustensiles" class="ust-grid"></div>
         </div>
       </div>
@@ -533,6 +624,19 @@
         <button class="btn btn-secondary" onclick="clearForm()">✕ Réinitialiser</button>
         <span class="text-sm" id="form-status"></span>
       </div>
+    </div>
+
+    <!-- COÛT DE REVIENT -->
+    <div class="card" id="cost-card">
+      <h2>💰 Coût de revient (calculé en direct, moteur de l'application)</h2>
+      <div class="calc-box" id="cost-box"></div>
+    </div>
+
+    <!-- ALLERGÈNES -->
+    <div class="card" id="allergens-card">
+      <h2>🌾 Allergènes</h2>
+      <div id="allergens-list"></div>
+      <p class="allergen-note">Information interne, non validée réglementairement.</p>
     </div>
 
     <!-- LISTE DES RECETTES -->
@@ -553,10 +657,11 @@
 
 <script>
 // ═══════════════════════════════════════════════════════════════════
-// CONFIG SUPABASE
+// CONFIG SUPABASE / MOTEUR
 // ═══════════════════════════════════════════════════════════════════
 // Connexion commune avec l'outil miam-erp : session lue dans les cookies (voir <head>).
 var sb;
+var Engine; // lib/engine compilé (voir <head>) — null si indisponible (voir DB_OK / secours)
 
 // ═══════════════════════════════════════════════════════════════════
 // MESSAGES D'ACCUEIL
@@ -700,8 +805,11 @@ async function showApp(user) {
   document.getElementById('app').style.display = 'block';
   document.getElementById('header-user').textContent = user.email;
   renderUstensiles();
-  addIngredient();
+  await loadReferenceData();
+  addIngredientRow();
+  renderEquipments();
   addStep();
+  scheduleRecalc();
   loadRecettes();
   const { data: p } = await sb.from('profiles').select('id, display_name').eq('email', user.email).maybeSingle();
   currentProfileId = p?.id || null;
@@ -717,57 +825,276 @@ function toast(msg, type = '') {
   el.textContent = msg;
   el.className   = 'toast show' + (type ? ' ' + type : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// INGRÉDIENTS
+// RÉFÉRENTIEL (ingrédients, pâtons, nomenclature, équipements)
 // ═══════════════════════════════════════════════════════════════════
-const UNITS = ['g', 'mL', 'cL', 'L', 'kg', 'mg'];
 const USAGES = ['Pâte', 'Garniture', 'Décor', 'Enrobage', 'Glaçage', 'Finition', 'Autre'];
 const USTENSILES = ['Fouet', 'Gants', 'Saladier', 'Spatule', 'Plaque de cuisson', 'Balance', 'Batteur', 'Poche à douille', 'Papier cuisson', 'Emporte-pièce', 'Rouleau à pâtisserie', 'Grille'];
+const FREE_UNITS = ['g', 'mg', 'kg', 'mL', 'cL', 'L', 'piece'];
 const DDM_JOURS = { jours: 1, semaines: 7, mois: 30 };
-let currentExtra = {};
+const EQUIP_LABEL = { FOUR: 'Four', PETRIN: 'Pétrin', FROID: 'Froid', POSTE_ATELIER: 'Poste atelier', DISTRIBUTEUR: 'Distributeur', CASIER: 'Casier', AUTRE: 'Autre' };
 
+let DB_OK = false;
+let ING = [], ING_BY_ID = new Map();
+let RECIPES = [], REC_BY_ID = new Map(), PATONS = [];
+let ITEMS = [];
+let EQUIPMENTS = [];
+let equipSelected = new Map(); // equipment_id -> { note }
+
+async function loadReferenceData() {
+  DB_OK = false;
+  try {
+    if (!Engine) throw new Error('moteur indisponible');
+    const [ingR, recR, itemsR, eqR] = await Promise.all([
+      sb.from('ingredients').select('id,name,kind,purchase_unit,unit_cost_ht,loss_pct,allergens,is_fictitious,needs_completion,is_organic,is_local,supplier,unit_weight_g,density'),
+      sb.from('recipes').select('id,name,kind,yield_units,unit_weight_g,is_fictitious'),
+      sb.from('recipe_items').select('recipe_id,ingredient_id,child_recipe_id,quantity,unit'),
+      sb.from('equipments').select('id,name,type').order('type').order('name'),
+    ]);
+    const err = ingR.error || recR.error || itemsR.error || eqR.error;
+    if (err) throw err;
+    ING = ingR.data || [];
+    RECIPES = recR.data || [];
+    ITEMS = itemsR.data || [];
+    EQUIPMENTS = eqR.data || [];
+    ING_BY_ID = new Map(ING.map(i => [i.id, i]));
+    REC_BY_ID = new Map(RECIPES.map(r => [r.id, r]));
+    PATONS = RECIPES.filter(r => r.kind === 'PATON');
+    DB_OK = true;
+  } catch (e) {
+    console.error('Référentiel injoignable :', e);
+    DB_OK = false;
+  }
+  document.getElementById('secours-banner').style.display = DB_OK ? 'none' : 'flex';
+  document.getElementById('cost-card').style.display = DB_OK ? '' : 'none';
+  document.getElementById('allergens-card').style.display = DB_OK ? '' : 'none';
+}
+
+function currentEditId() {
+  return document.getElementById('form-card').dataset.editId || null;
+}
+
+// ─── Ingrédients / sous-recettes : lignes de nomenclature ──────────────────
+let ingrCount = 0;
+let rows = {}; // id -> { type: 'ingredient'|'recipe'|'freetext', refId, qty, unit, usage, freetextName }
+
+function addIngredientRow(data = {}) {
+  const id = ++ingrCount;
+  rows[id] = {
+    type: data.type || 'freetext',
+    refId: data.refId || null,
+    qty: data.qty ?? null,
+    unit: data.unit || null,
+    usage: data.usage || 'Pâte',
+    freetextName: data.freetextName || '',
+  };
+  const div = document.createElement('div');
+  div.className = 'ingr2-row';
+  div.id = 'ingr-' + id;
+  const usages = USAGES.includes(rows[id].usage) ? USAGES : [rows[id].usage, ...USAGES];
+  div.innerHTML = `
+    <input type="number" class="i2-qty" placeholder="Qté" value="${rows[id].qty ?? ''}" min="0" step="0.001" oninput="onRowChange(${id})" />
+    <select class="i2-unit" id="i2-unit-${id}" onchange="onRowChange(${id})"></select>
+    <div class="i2-ref" id="i2-ref-${id}"></div>
+    <select class="i2-usage" onchange="onRowChange(${id})">${usages.map(u => `<option ${u === rows[id].usage ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>
+    <div class="i2-cost" id="ingr-cost-${id}"></div>
+    <button class="btn-del" onclick="removeIngredientRow(${id})" title="Supprimer">×</button>
+  `;
+  document.getElementById('ingr-list').appendChild(div);
+  renderRef(id);
+  renderUnitOptions(id);
+  scheduleRecalc();
+}
+
+function removeIngredientRow(id) {
+  delete rows[id];
+  document.getElementById('ingr-' + id)?.remove();
+  scheduleRecalc();
+}
+
+function onRowChange(id) {
+  const row = document.getElementById('ingr-' + id);
+  if (!row || !rows[id]) return;
+  const qtyVal = parseFloat(row.querySelector('.i2-qty')?.value);
+  rows[id].qty = isNaN(qtyVal) ? null : qtyVal;
+  const unitSel = document.getElementById('i2-unit-' + id);
+  if (unitSel && unitSel.value) rows[id].unit = unitSel.value;
+  rows[id].usage = row.querySelector('.i2-usage')?.value || rows[id].usage;
+  scheduleRecalc();
+}
+
+function renderRef(id) {
+  const r = rows[id];
+  const el = document.getElementById('i2-ref-' + id);
+  if (!r || !el) return;
+  if (r.type === 'ingredient' || r.type === 'recipe') {
+    const obj = r.type === 'ingredient' ? ING_BY_ID.get(r.refId) : REC_BY_ID.get(r.refId);
+    const name = obj ? obj.name : '(introuvable)';
+    const badges = [];
+    if (r.type === 'recipe') badges.push('<span class="chip">Pâton</span>');
+    if (obj && obj.is_fictitious) badges.push('<span class="chip chip-fictif">FICTIF</span>');
+    if (r.type === 'ingredient' && obj) {
+      if (obj.needs_completion) badges.push('<span class="chip chip-warn">À COMPLÉTER</span>');
+      if (obj.is_organic) badges.push('<span class="chip chip-ok">AB</span>');
+      if (obj.supplier) badges.push(`<span class="chip">${esc(obj.supplier)}</span>`);
+    }
+    el.innerHTML = `<div class="ref-chip"><span class="ref-name">${esc(name)}</span> ${badges.join(' ')} <button type="button" class="ref-change" onclick="clearRef(${id})">changer</button></div>`;
+  } else {
+    el.innerHTML = `
+      <input type="text" class="i2-search" placeholder="${DB_OK ? 'Rechercher un ingrédient ou un pâton…' : "Nom de l'ingrédient (à lier plus tard)"}" value="${esc(r.freetextName || '')}"
+        oninput="onRefSearch(${id}, this.value)" onfocus="onRefSearch(${id}, this.value)" onblur="setTimeout(function(){ closeDropdown(${id}); }, 150)" />
+      <div class="dd" id="dd-${id}"></div>
+    `;
+  }
+}
+
+function clearRef(id) {
+  if (!rows[id]) return;
+  rows[id].type = 'freetext';
+  rows[id].refId = null;
+  renderRef(id);
+  renderUnitOptions(id);
+  scheduleRecalc();
+}
+
+function onRefSearch(id, query) {
+  const r = rows[id];
+  if (!r) return;
+  r.freetextName = query;
+  const dd = document.getElementById('dd-' + id);
+  if (!dd) return;
+  if (!DB_OK) { dd.innerHTML = ''; return; }
+  const cands = candidatesFor(query);
+  const q = query.trim();
+  const createOpt = q && !cands.some(c => c.name.toLowerCase() === q.toLowerCase())
+    ? `<div class="dd-item dd-create" onclick="openCreateIngredient(${id})">+ Créer « ${esc(q)} » dans le référentiel</div>`
+    : '';
+  dd.innerHTML = cands.map(c => `<div class="dd-item" onclick="selectRef(${id}, '${c.type}', '${c.id}')">${esc(c.name)}${c.type === 'recipe' ? ' <span class="dd-tag">pâton</span>' : ''}${c.type === 'ingredient' && c.obj.is_fictitious ? ' <span class="dd-tag dd-tag-fictif">FICTIF</span>' : ''}</div>`).join('') + createOpt;
+}
+
+function closeDropdown(id) {
+  const dd = document.getElementById('dd-' + id);
+  if (dd) dd.innerHTML = '';
+}
+
+function candidatesFor(query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const editId = currentEditId();
+  const ingM = ING.filter(i => i.name.toLowerCase().includes(q)).slice(0, 8).map(i => ({ type: 'ingredient', id: i.id, name: i.name, obj: i }));
+  const patM = PATONS.filter(r => r.id !== editId && r.name.toLowerCase().includes(q)).slice(0, 5).map(r => ({ type: 'recipe', id: r.id, name: r.name, obj: r }));
+  return [...ingM, ...patM];
+}
+
+function selectRef(id, type, refId) {
+  const r = rows[id];
+  if (!r) return;
+  if (type === 'recipe') {
+    const editId = currentEditId();
+    if (editId) {
+      const links = ITEMS.map(x => ({ recipe_id: x.recipe_id, child_recipe_id: x.child_recipe_id }));
+      if (Engine.wouldCreateLoop(links, editId, refId)) {
+        toast('Boucle de nomenclature détectée : impossible d\'ajouter « ' + (REC_BY_ID.get(refId)?.name || '') + ' ».', 'err');
+        return;
+      }
+    }
+  }
+  r.type = type;
+  r.refId = refId;
+  r.freetextName = '';
+  renderRef(id);
+  renderUnitOptions(id);
+  scheduleRecalc();
+}
+
+function renderUnitOptions(id) {
+  const r = rows[id];
+  const sel = document.getElementById('i2-unit-' + id);
+  if (!r || !sel) return;
+  if (r.type === 'ingredient') {
+    const ing = ING_BY_ID.get(r.refId);
+    const units = ing && Engine ? Engine.compatibleUnits(ing) : ['g'];
+    if (!r.unit || !units.includes(r.unit)) r.unit = ing && Engine ? Engine.naturalUnit(ing.purchase_unit) : units[0];
+    sel.innerHTML = units.map(u => `<option value="${u}" ${u === r.unit ? 'selected' : ''}>${u === 'piece' ? 'pièce' : u}</option>`).join('');
+    sel.disabled = false;
+  } else if (r.type === 'recipe') {
+    sel.innerHTML = '<option value="">unité(s)</option>';
+    sel.disabled = true;
+  } else {
+    if (!r.unit) r.unit = 'g';
+    sel.innerHTML = FREE_UNITS.map(u => `<option value="${u}" ${u === r.unit ? 'selected' : ''}>${u === 'piece' ? 'pièce' : u}</option>`).join('');
+    sel.disabled = false;
+  }
+}
+
+// ─── Créer un ingrédient manquant dans le référentiel ──────────────────────
+let pendingCreateRow = null;
+function openCreateIngredient(id) {
+  pendingCreateRow = id;
+  const typed = (rows[id]?.freetextName || '').trim();
+  document.getElementById('ci-name').value = typed;
+  document.getElementById('ci-kind').value = 'INGREDIENT';
+  document.getElementById('ci-unit').value = 'KG';
+  document.getElementById('create-ing-overlay').style.display = 'flex';
+}
+function closeCreateIngredient() {
+  document.getElementById('create-ing-overlay').style.display = 'none';
+  pendingCreateRow = null;
+}
+async function confirmCreateIngredient() {
+  const name = document.getElementById('ci-name').value.trim();
+  if (!name) { toast('Indiquez un nom.', 'err'); return; }
+  const kind = document.getElementById('ci-kind').value;
+  const purchase_unit = document.getElementById('ci-unit').value;
+  try {
+    const { data, error } = await sb.from('ingredients')
+      .insert({ name, kind, purchase_unit, unit_cost_ht: 0, needs_completion: true, updated_by: currentProfileId })
+      .select('*').single();
+    if (error) throw error;
+    ING.push(data);
+    ING_BY_ID.set(data.id, data);
+    const row = pendingCreateRow;
+    closeCreateIngredient();
+    if (row != null) selectRef(row, 'ingredient', data.id);
+    toast('✅ Ingrédient créé — à compléter (prix) dans le référentiel.', 'ok');
+  } catch (e) {
+    console.error(e);
+    toast('❌ ' + messageErreur(e), 'err');
+  }
+}
+
+// ─── Équipements ────────────────────────────────────────────────────────────
+function renderEquipments() {
+  const el = document.getElementById('equip-list');
+  if (!el) return;
+  if (!DB_OK) { el.innerHTML = '<p class="text-sm">Indisponible hors connexion au référentiel.</p>'; return; }
+  if (!EQUIPMENTS.length) { el.innerHTML = '<p class="text-sm">Aucun équipement dans le référentiel.</p>'; return; }
+  el.innerHTML = EQUIPMENTS.map(e => {
+    const sel = equipSelected.get(e.id);
+    return `<div class="equip-item">
+      <label><input type="checkbox" ${sel ? 'checked' : ''} onchange="toggleEquip('${e.id}', this.checked)" /> ${esc(e.name)} <span class="text-sm">(${esc(EQUIP_LABEL[e.type] || e.type)})</span></label>
+      ${sel ? `<input type="text" class="equip-note" placeholder="Note (optionnel)" value="${esc(sel.note || '')}" oninput="setEquipNote('${e.id}', this.value)" />` : ''}
+    </div>`;
+  }).join('');
+}
+function toggleEquip(equipmentId, checked) {
+  if (checked) equipSelected.set(equipmentId, { note: '' });
+  else equipSelected.delete(equipmentId);
+  renderEquipments();
+}
+function setEquipNote(equipmentId, note) {
+  const v = equipSelected.get(equipmentId);
+  if (v) v.note = note;
+}
+
+// ─── Ustensiles (texte libre, fiche recette) ───────────────────────────────
 function renderUstensiles(checked = []) {
   const all = [...USTENSILES, ...checked.filter(u => !USTENSILES.includes(u))];
   document.getElementById('ustensiles').innerHTML = all.map(u =>
     `<label><input type="checkbox" value="${esc(u)}" ${checked.includes(u) ? 'checked' : ''} /> ${esc(u)}</label>`).join('');
-}
-
-let ingrCount = 0;
-
-// data : { quantity, unit, name, material_id, sub_recipe_id, part, note }
-function addIngredient(data = {}) {
-  const id  = ++ingrCount;
-  const div = document.createElement('div');
-  div.className = 'ingr-row';
-  div.id = 'ingr-' + id;
-  // Champs non affichés conservés tels quels lors d'une modification
-  div.dataset.material = data.material_id || '';
-  div.dataset.sub      = data.sub_recipe_id || '';
-  div.dataset.note     = data.note || '';
-
-  const unit = data.unit || 'g';
-  const units = UNITS.includes(unit) ? UNITS : [unit, ...UNITS];
-  const unitOpts = units.map(u => `<option value="${esc(u)}" ${unit === u ? 'selected' : ''}>${esc(u)}</option>`).join('');
-  const isSub = !!data.sub_recipe_id;
-  const part = data.part || 'Pâte';
-  const usages = USAGES.includes(part) ? USAGES : [part, ...USAGES];
-  const usageOpts = usages.map(u => `<option value="${esc(u)}" ${part === u ? 'selected' : ''}>${esc(u)}</option>`).join('');
-
-  div.innerHTML = `
-    <input type="number" class="i-qty" placeholder="250" value="${data.quantity ?? ''}" min="0" step="0.01" />
-    <select class="i-unit">${unitOpts}</select>
-    <input type="text" class="i-name" placeholder="Nom de l'ingrédient" value="${esc(data.name || '')}" ${isSub ? 'readonly title="Sous-recette"' : ''} oninput="this.parentElement.dataset.material=''" />
-    <select class="i-part">${usageOpts}</select>
-    <button class="btn-del" onclick="removeIngredient(${id})" title="Supprimer">×</button>
-  `;
-  document.getElementById('ingr-list').appendChild(div);
-}
-
-function removeIngredient(id) {
-  document.getElementById('ingr-' + id)?.remove();
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -805,26 +1132,120 @@ function renumberSteps() {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// LIRE LE FORMULAIRE
+// COÛT DE REVIENT & ALLERGÈNES EN DIRECT (moteur lib/engine)
 // ═══════════════════════════════════════════════════════════════════
-function readForm() {
-  const lignes = [];
-  document.querySelectorAll('#ingr-list .ingr-row').forEach(row => {
-    const name = row.querySelector('.i-name')?.value?.trim();
-    const qty  = parseFloat(row.querySelector('.i-qty')?.value);
-    const unit = row.querySelector('.i-unit')?.value || 'g';
-    if (!name) return;
-    lignes.push({
-      name,
-      quantity:      isNaN(qty) ? null : qty,
-      unit,
-      material_id:   row.dataset.material || null,
-      sub_recipe_id: row.dataset.sub || null,
-      part:          row.querySelector('.i-part')?.value || null,
-      note:          row.dataset.note || null,
-    });
-  });
+const DRAFT_ID = '__draft__';
+let recalcTimer = null;
+function scheduleRecalc() {
+  clearTimeout(recalcTimer);
+  recalcTimer = setTimeout(recalcAll, 120);
+}
 
+/** Même construction de la nomenclature (Bom) que lib/data/catalog.ts : conversion d'unité
+ *  avant calcul, recette en cours substituée à sa version enregistrée. */
+function buildDraftBom(recipeId, yieldUnits, extraItems) {
+  const engineIngredients = ING.map(i => ({ id: i.id, name: i.name, purchase_unit: i.purchase_unit, unit_cost_ht: Number(i.unit_cost_ht), loss_pct: Number(i.loss_pct), allergens: i.allergens || [], kind: i.kind }));
+  const engineRecipes = RECIPES.filter(r => r.id !== recipeId).map(r => ({ id: r.id, name: r.name, kind: r.kind, yield_units: Number(r.yield_units) || 1, unit_weight_g: r.unit_weight_g }));
+  engineRecipes.push({ id: recipeId, name: '(brouillon)', kind: 'PRODUIT_FINI', yield_units: yieldUnits > 0 ? yieldUnits : 1 });
+  const baseItems = ITEMS.filter(x => x.recipe_id !== recipeId).map(x => {
+    if (x.ingredient_id) {
+      const ing = ING_BY_ID.get(x.ingredient_id);
+      const conv = ing ? Engine.convertToEngineQuantity(Number(x.quantity), x.unit, ing) : { value: null };
+      return { recipe_id: x.recipe_id, ingredient_id: x.ingredient_id, child_recipe_id: null, quantity: conv.value ?? 0 };
+    }
+    return { recipe_id: x.recipe_id, ingredient_id: null, child_recipe_id: x.child_recipe_id, quantity: Number(x.quantity) };
+  });
+  return Engine.buildBom(engineIngredients, engineRecipes, [...baseItems, ...extraItems]);
+}
+
+function rowsToExtraItems(recipeId) {
+  return Object.values(rows).filter(r => r.type !== 'freetext' && r.qty > 0).map(r => {
+    if (r.type === 'ingredient') {
+      const ing = ING_BY_ID.get(r.refId);
+      const conv = ing ? Engine.convertToEngineQuantity(r.qty, r.unit, ing) : { value: null };
+      return { recipe_id: recipeId, ingredient_id: r.refId, child_recipe_id: null, quantity: conv.value ?? 0 };
+    }
+    return { recipe_id: recipeId, ingredient_id: null, child_recipe_id: r.refId, quantity: r.qty };
+  });
+}
+
+function recalcAll() {
+  if (!DB_OK || !Engine) return;
+  const editId = currentEditId();
+  const recipeId = editId || DRAFT_ID;
+  const yieldUnits = parseFloat(document.getElementById('f-yield')?.value) || 1;
+  const bom = buildDraftBom(recipeId, yieldUnits, rowsToExtraItems(recipeId));
+
+  let total = 0, anyUnreliable = false;
+  for (const [id, r] of Object.entries(rows)) {
+    const el = document.getElementById('ingr-cost-' + id);
+    if (!el) continue;
+    if (!(r.qty > 0)) { el.innerHTML = ''; continue; }
+    if (r.type === 'ingredient') {
+      const ing = ING_BY_ID.get(r.refId);
+      if (!ing) { el.innerHTML = '<span class="warn-dot" title="ingrédient introuvable">⚠</span>'; anyUnreliable = true; continue; }
+      const conv = Engine.convertToEngineQuantity(r.qty, r.unit, ing);
+      const cost = conv.value != null ? Engine.ingredientLineCost(ing, conv.value) : null;
+      const rel = Engine.lineCostReliability(ing, conv.value != null);
+      if (rel.unreliable) anyUnreliable = true;
+      if (cost != null) total += cost;
+      el.innerHTML = cost != null
+        ? eur(cost) + (rel.unreliable ? ` <span class="warn-dot" title="${escAttr(rel.reasons.join(', '))}">⚠</span>` : '')
+        : `<span class="warn-dot" title="${escAttr(rel.reasons.join(', '))}">⚠ coût non fiable</span>`;
+    } else if (r.type === 'recipe') {
+      let cost = null;
+      try { cost = r.qty * Engine.unitCogs(bom, r.refId); } catch { cost = null; }
+      const unreliable = cost == null || Engine.recipeUsesUnreliableIngredient(bom, r.refId, Engine.isIngredientPriceUnreliable);
+      if (unreliable) anyUnreliable = true;
+      if (cost != null) total += cost;
+      el.innerHTML = cost != null
+        ? eur(cost) + (unreliable ? ' <span class="warn-dot" title="sous-recette non fiable">⚠</span>' : '')
+        : '<span class="warn-dot" title="sous-recette non fiable">⚠ coût non fiable</span>';
+    } else {
+      anyUnreliable = true;
+      el.innerHTML = '<span class="warn-dot" title="ingrédient non relié au référentiel">⚠ à lier</span>';
+    }
+  }
+
+  renderCostCard(total, yieldUnits, anyUnreliable);
+  let allergens = [];
+  try { allergens = Engine.recipeAllergens(bom, recipeId); } catch { allergens = []; }
+  renderAllergensCard(allergens);
+}
+
+function renderCostCard(total, yieldUnits, unreliable) {
+  const box = document.getElementById('cost-box');
+  if (!box) return;
+  const perUnit = yieldUnits > 0 ? total / yieldUnits : null;
+  box.innerHTML = `
+    <div class="calc-item"><span class="val">${eur(total)}</span><span class="lbl">Coût du lot</span></div>
+    <div class="calc-item"><span class="val">${perUnit != null ? eur(perUnit, 4) : '—'}</span><span class="lbl">Coût / unité</span></div>
+    ${unreliable ? `<div class="calc-item"><span class="val" style="color:var(--rouge)">⚠ coût non fiable</span><span class="lbl">ingrédient fictif, sans prix, à compléter ou non relié</span></div>` : ''}
+  `;
+}
+
+function renderAllergensCard(list) {
+  const el = document.getElementById('allergens-list');
+  if (!el) return;
+  el.innerHTML = list.length
+    ? list.map(a => `<span class="allergen-chip">${esc(ALLERGEN_LABEL[a] || a)}</span>`).join('')
+    : '<span class="text-sm">Aucun allergène identifié.</span>';
+}
+const ALLERGEN_LABEL = {
+  GLUTEN: 'Gluten', CRUSTACES: 'Crustacés', OEUFS: 'Œufs', POISSONS: 'Poissons', ARACHIDES: 'Arachides',
+  SOJA: 'Soja', LAIT: 'Lait', FRUITS_A_COQUE: 'Fruits à coque', CELERI: 'Céleri', MOUTARDE: 'Moutarde',
+  SESAME: 'Sésame', SULFITES: 'Sulfites', LUPIN: 'Lupin', MOLLUSQUES: 'Mollusques',
+};
+
+function eur(v, d = 2) {
+  if (v == null || !isFinite(v)) return '—';
+  return v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: d, maximumFractionDigits: d });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// LIRE LE FORMULAIRE (champs de base de la fiche recette)
+// ═══════════════════════════════════════════════════════════════════
+function readFormBase() {
   const steps = [];
   document.querySelectorAll('#steps-list .step-row').forEach(row => {
     const text = row.querySelector('textarea')?.value?.trim();
@@ -854,33 +1275,15 @@ function readForm() {
       shelf_life_days:   ddmVal ? Math.round(ddmVal * DDM_JOURS[ddmUnit]) : null,
       utensils:          ustensiles,
       steps,
-      sheet_ingredients: lignes.map(l => ({ qty: l.quantity, unit: l.unit, name: l.name, usage: l.part || '' })),
     },
-    lignes,
-    steps,
     editId: document.getElementById('form-card').dataset.editId || null,
   };
 }
 
-// ═══════════════════════════════════════════════════════════════════
-// INGRÉDIENT → MATIÈRE (retrouvée par son nom, sinon créée)
-// ═══════════════════════════════════════════════════════════════════
-const TO_BASE = { mg: 0.001, g: 1, kg: 1000, mL: 1, cL: 10, L: 1000 };
-const LIQUIDES = ['mL', 'cL', 'L'];
-async function resolveIngredientId(name, unit) {
-  const { data: found, error } = await sb
-    .from('ingredients')
-    .select('id')
-    .ilike('name', name.replace(/[%_\\]/g, '\\$&'))
-    .limit(1);
-  if (error) throw error;
-  if (found && found.length) return found[0].id;
-  const { data: created, error: e2 } = await sb
-    .from('ingredients')
-    .insert({ name, kind: 'INGREDIENT', purchase_unit: LIQUIDES.includes(unit) ? 'L' : 'KG', unit_cost_ht: 0, updated_by: currentProfileId })
-    .select('id').single();
-  if (e2) throw e2;
-  return created.id;
+function resolvedLineName(r) {
+  if (r.type === 'ingredient') return ING_BY_ID.get(r.refId)?.name || '';
+  if (r.type === 'recipe') return REC_BY_ID.get(r.refId)?.name || '';
+  return r.freetextName || '';
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -892,12 +1295,15 @@ let saving = false;
 
 async function saveRecette() {
   if (saving) return;
-  const { recipe, lignes, steps, editId } = readForm();
+  const { recipe, editId } = readFormBase();
+  const lineRows = Object.values(rows);
 
   if (!recipe.name) { toast('Indiquez le nom de la recette.', 'err'); return; }
   if (!(recipe.yield_units > 0)) { toast('Indiquez la quantité produite.', 'err'); return; }
-  const sansQte = lignes.find(l => l.quantity === null);
-  if (sansQte) { toast(`Quantité manquante pour « ${sansQte.name} ».`, 'err'); return; }
+  const sansQte = lineRows.find(r => !(r.qty > 0));
+  if (sansQte) { toast('Quantité manquante pour une ligne.', 'err'); return; }
+  const sansNom = lineRows.find(r => r.type === 'freetext' && !r.freetextName.trim());
+  if (sansNom) { toast('Nom manquant pour une ligne « à lier ».', 'err'); return; }
 
   const saveOverlay = document.getElementById('save-overlay');
   const btn         = document.getElementById('btn-save');
@@ -907,33 +1313,50 @@ async function saveRecette() {
   try {
     let recipeId = editId;
 
-    const payload = { ...recipe, updated_by: currentProfileId };
+    const sheet_ingredients = lineRows.map(r => ({
+      qty: r.qty, unit: r.type === 'recipe' ? null : r.unit, name: resolvedLineName(r), usage: r.usage || '',
+    }));
+    const payload = { ...recipe, sheet_ingredients, updated_by: currentProfileId };
+
     if (editId) {
-      const { error } = await sb.from('recipes').update(payload).eq('id', editId);
-      if (error) throw error;
+      const r = await sb.from('recipes').update(payload).eq('id', editId);
+      if (r.error) throw r.error;
     } else {
-      const { data: inserted, error } = await sb.from('recipes').insert(payload).select('id').single();
-      if (error) throw error;
-      recipeId = inserted.id;
+      const r = await sb.from('recipes').insert(payload).select('id').single();
+      if (r.error) throw r.error;
+      recipeId = r.data.id;
       document.getElementById('form-card').dataset.editId = recipeId;
       document.getElementById('form-title').textContent = '✏️ Modifier la recette';
     }
 
-    // Nomenclature (coût de revient) : lignes ingrédients remplacées, sous-recettes saisies dans l'outil conservées
-    const items = [];
-    for (const [i, l] of lignes.entries()) {
-      const quantity = l.quantity * (TO_BASE[l.unit] ?? 1);
-      if (!(quantity > 0)) continue;
-      items.push({ recipe_id: recipeId, position: i, ingredient_id: await resolveIngredientId(l.name, l.unit), quantity });
-    }
-    let r = await sb.from('recipe_items').delete().eq('recipe_id', recipeId).not('ingredient_id', 'is', null);
-    if (r.error) throw r.error;
+    // Nomenclature (coût de revient) : source de vérité recipe_items. Les lignes « à lier »
+    // (non résolues) restent uniquement dans sheet_ingredients, pour l'écran de reprise.
+    const items = lineRows.filter(r => r.type !== 'freetext').map((r, i) => ({
+      recipe_id: recipeId,
+      position: i,
+      ingredient_id: r.type === 'ingredient' ? r.refId : null,
+      child_recipe_id: r.type === 'recipe' ? r.refId : null,
+      quantity: r.qty,
+      unit: r.type === 'ingredient' ? r.unit : null,
+    }));
+    let d = await sb.from('recipe_items').delete().eq('recipe_id', recipeId);
+    if (d.error) throw d.error;
     if (items.length) {
-      r = await sb.from('recipe_items').insert(items);
-      if (r.error) throw r.error;
+      const ins = await sb.from('recipe_items').insert(items);
+      if (ins.error) throw ins.error;
     }
 
-    toast('✅ Recette enregistrée !', 'ok');
+    // Équipements liés
+    let de = await sb.from('recipe_equipments').delete().eq('recipe_id', recipeId);
+    if (de.error) throw de.error;
+    const equipRows = [...equipSelected.entries()].map(([equipment_id, v]) => ({ recipe_id: recipeId, equipment_id, note: v.note || null }));
+    if (equipRows.length) {
+      const inse = await sb.from('recipe_equipments').insert(equipRows);
+      if (inse.error) throw inse.error;
+    }
+
+    const hadFreetext = lineRows.some(r => r.type === 'freetext');
+    toast(hadFreetext ? '✅ Enregistré — des ingrédients restent « à lier » (écran de reprise).' : '✅ Recette enregistrée !', 'ok');
     clearForm();
     loadRecettes();
 
@@ -964,7 +1387,7 @@ async function loadRecettes() {
 
   const { data, error } = await sb
     .from('recipes')
-    .select('id, name, kind, yield_units, yield_label, created_at, is_fictitious')
+    .select('id, name, kind, yield_units, yield_label, created_at, is_fictitious, sheet_ingredients')
     .in('kind', ['PRODUIT_FINI', 'PATON'])
     .order('created_at', { ascending: false });
 
@@ -982,6 +1405,12 @@ async function loadRecettes() {
     return;
   }
 
+  let linkedIds = new Set();
+  if (DB_OK) {
+    const { data: itemRows } = await sb.from('recipe_items').select('recipe_id').in('recipe_id', data.map(r => r.id));
+    linkedIds = new Set((itemRows || []).map(x => x.recipe_id));
+  }
+
   container.innerHTML = '';
   const grid = document.createElement('div');
   grid.className = 'recettes-grid';
@@ -992,10 +1421,12 @@ async function loadRecettes() {
     const date  = r.created_at ? new Date(r.created_at).toLocaleDateString('fr-FR') : '';
     const qte   = r.yield_units ? `${Number(r.yield_units)} ${r.yield_label || ''}` : '';
     const meta  = [r.kind === 'PATON' ? 'Pâton' : 'Produit fini', qte, r.is_fictitious ? 'Fictive' : ''].filter(Boolean).join(' · ');
+    const needsReprise = DB_OK && Array.isArray(r.sheet_ingredients) && r.sheet_ingredients.length > 0 && !linkedIds.has(r.id);
     card.innerHTML = `
       <div class="name">${esc(r.name || '(sans nom)')}</div>
       ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}
       ${date  ? `<div class="meta">Créée le ${date}</div>` : ''}
+      ${needsReprise ? '<div class="meta" style="color:var(--rouge)">⚠ à reprendre (ingrédients non reliés)</div>' : ''}
       <div class="card-actions">
         <button class="btn-edit" onclick="editRecette('${r.id}')">✏️ Modifier</button>
       </div>
@@ -1037,15 +1468,36 @@ async function editRecette(id) {
   set('f-shelf-unit',  (r.ddm_unit || 'JOURS').toLowerCase());
   renderUstensiles(Array.isArray(r.utensils) ? r.utensils : []);
 
-  const ingr = Array.isArray(r.sheet_ingredients) ? r.sheet_ingredients : [];
-  ingr.forEach(x => addIngredient({ quantity: x.qty, unit: x.unit, name: x.name, part: x.usage || 'Pâte' }));
+  let items = [], equip = [];
+  if (DB_OK) {
+    const [itemsR, equipR] = await Promise.all([
+      sb.from('recipe_items').select('*').eq('recipe_id', id).order('position'),
+      sb.from('recipe_equipments').select('*').eq('recipe_id', id),
+    ]);
+    items = itemsR.data || [];
+    equip = equipR.data || [];
+  }
+  equipSelected = new Map(equip.map(e => [e.equipment_id, { note: e.note || '' }]));
+  renderEquipments();
+
+  if (items.length) {
+    items.forEach(x => {
+      if (x.ingredient_id) addIngredientRow({ type: 'ingredient', refId: x.ingredient_id, qty: Number(x.quantity), unit: x.unit });
+      else if (x.child_recipe_id) addIngredientRow({ type: 'recipe', refId: x.child_recipe_id, qty: Number(x.quantity) });
+    });
+  } else {
+    const sheet = Array.isArray(r.sheet_ingredients) ? r.sheet_ingredients : [];
+    sheet.forEach(s => addIngredientRow({ type: 'freetext', freetextName: s.name, qty: s.qty, unit: s.unit, usage: s.usage }));
+  }
+  if (!Object.keys(rows).length) addIngredientRow();
+
   const st = Array.isArray(r.steps) ? r.steps : [];
   st.forEach(t => addStep({ text: t }));
-  if (!ingr.length) addIngredient();
   if (!st.length) addStep();
 
+  scheduleRecalc();
   document.getElementById('form-card').scrollIntoView({ behavior: 'smooth' });
-  toast('Recette chargée. Modifiez puis enregistrez.', '');
+  toast(items.length ? 'Recette chargée. Modifiez puis enregistrez.' : 'Recette chargée (ingrédients non reliés — cf. écran de reprise).', '');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1055,7 +1507,6 @@ function clearForm(addDefaultRows = true) {
   document.getElementById('form-card').dataset.editId = '';
   document.getElementById('form-title').textContent   = '✨ Nouvelle recette';
 
-  currentExtra = {};
   renderUstensiles();
   document.getElementById('f-shelf-unit').value = 'jours';
   document.getElementById('f-kind').value = 'PRODUIT_FINI';
@@ -1065,12 +1516,15 @@ function clearForm(addDefaultRows = true) {
 
   document.getElementById('ingr-list').innerHTML  = '';
   document.getElementById('steps-list').innerHTML = '';
-  ingrCount = 0; stepCount = 0;
+  rows = {}; ingrCount = 0; stepCount = 0;
+  equipSelected = new Map();
+  renderEquipments();
 
   if (addDefaultRows) {
-    addIngredient();
+    addIngredientRow();
     addStep();
   }
+  scheduleRecalc();
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1079,11 +1533,16 @@ function clearForm(addDefaultRows = true) {
 function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
+function escAttr(s) {
+  return esc(s).replace(/'/g, '&#39;');
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // INIT — vérifier session existante
 // ═══════════════════════════════════════════════════════════════════
 window.startGenerateur = async function () {
+  sb = window.sb;
+  Engine = window.Engine;
   const { data: { user } } = await sb.auth.getUser();
   if (!user) { document.getElementById('login-screen').style.display = ''; return; }
   showApp(user);

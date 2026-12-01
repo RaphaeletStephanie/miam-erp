@@ -93,6 +93,50 @@ export function explode(bom: Bom, recipeId: string, qty: number, stopAt: RecipeK
   return res;
 }
 
+/**
+ * Vérifie, avant tout enregistrement, si ajouter `childRecipeId` comme composant de `recipeId`
+ * créerait une boucle (directe ou indirecte) — à partir des seuls liens recette → sous-recette
+ * (pas besoin des ingrédients). Utilisable côté formulaire comme côté reprise, avant d'écrire en base.
+ */
+export function wouldCreateLoop(items: { recipe_id: string; child_recipe_id: string | null }[], recipeId: string, childRecipeId: string): boolean {
+  if (childRecipeId === recipeId) return true;
+  const children = new Map<string, string[]>();
+  for (const it of items) {
+    if (!it.child_recipe_id) continue;
+    const l = children.get(it.recipe_id) ?? [];
+    l.push(it.child_recipe_id);
+    children.set(it.recipe_id, l);
+  }
+  const stack = [childRecipeId];
+  const seen = new Set<string>();
+  while (stack.length) {
+    const cur = stack.pop() as string;
+    if (cur === recipeId) return true;
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    for (const next of children.get(cur) ?? []) stack.push(next);
+  }
+  return false;
+}
+
+/**
+ * Vrai si la nomenclature de `recipeId` (sous-recettes comprises) utilise, directement ou non,
+ * un ingrédient que `isUnreliable` juge non fiable (fictif, sans prix, à compléter…).
+ * Utilisé pour propager le statut « coût non fiable » d'une sous-recette vers ses parents.
+ */
+export function recipeUsesUnreliableIngredient(bom: Bom, recipeId: string, isUnreliable: (ing: EngineIngredient) => boolean, stack: string[] = []): boolean {
+  if (stack.includes(recipeId)) return false;
+  for (const it of bom.items.get(recipeId) ?? []) {
+    if (it.ingredient_id) {
+      const ing = bom.ingredients.get(it.ingredient_id);
+      if (ing && isUnreliable(ing)) return true;
+    } else if (it.child_recipe_id) {
+      if (recipeUsesUnreliableIngredient(bom, it.child_recipe_id, isUnreliable, [...stack, recipeId])) return true;
+    }
+  }
+  return false;
+}
+
 /** Composants directs d'un coffret / pack (sous-recettes uniquement) : pour la décomposition au POS. */
 export function directChildren(bom: Bom, recipeId: string): { recipeId: string; qty: number }[] {
   const r = bom.recipes.get(recipeId);

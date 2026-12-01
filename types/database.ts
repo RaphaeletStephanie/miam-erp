@@ -392,6 +392,7 @@ export type Database = {
         Row: {
           allergens: string[]
           created_at: string
+          density: number | null
           id: string
           is_fictitious: boolean
           is_local: boolean
@@ -400,12 +401,14 @@ export type Database = {
           loss_pct: number
           min_stock: number
           name: string
+          needs_completion: boolean
           previous_unit_cost_ht: number | null
           price_history: NonNullable<Json>
           price_updated_at: string | null
           purchase_unit: Database["public"]["Enums"]["purchase_unit"]
           supplier: string | null
           unit_cost_ht: number
+          unit_weight_g: number | null
           updated_at: string
           updated_by: string | null
         }
@@ -413,6 +416,7 @@ export type Database = {
         Insert: {
           allergens?: string[]
           created_at?: string
+          density?: number | null
           id?: string
           is_fictitious?: boolean
           is_local?: boolean
@@ -421,18 +425,21 @@ export type Database = {
           loss_pct?: number
           min_stock?: number
           name: string
+          needs_completion?: boolean
           previous_unit_cost_ht?: number | null
           price_history?: NonNullable<Json>
           price_updated_at?: string | null
           purchase_unit?: Database["public"]["Enums"]["purchase_unit"]
           supplier?: string | null
           unit_cost_ht?: number
+          unit_weight_g?: number | null
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           allergens?: string[]
           created_at?: string
+          density?: number | null
           id?: string
           is_fictitious?: boolean
           is_local?: boolean
@@ -441,12 +448,14 @@ export type Database = {
           loss_pct?: number
           min_stock?: number
           name?: string
+          needs_completion?: boolean
           previous_unit_cost_ht?: number | null
           price_history?: NonNullable<Json>
           price_updated_at?: string | null
           purchase_unit?: Database["public"]["Enums"]["purchase_unit"]
           supplier?: string | null
           unit_cost_ht?: number
+          unit_weight_g?: number | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -671,6 +680,46 @@ export type Database = {
         }
         Relationships: []
       }
+      recipe_equipments: {
+        Row: {
+          created_at: string
+          equipment_id: string
+          id: string
+          note: string | null
+          recipe_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          equipment_id: string
+          id?: string
+          note?: string | null
+          recipe_id: string
+        }
+        Update: {
+          created_at?: string
+          equipment_id?: string
+          id?: string
+          note?: string | null
+          recipe_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipe_equipments_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: false
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recipe_equipments_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       recipe_items: {
         Row: {
           child_recipe_id: string | null
@@ -679,6 +728,7 @@ export type Database = {
           position: number
           quantity: number
           recipe_id: string
+          unit: string | null
         }
         ComputedFields: never
         Insert: {
@@ -688,6 +738,7 @@ export type Database = {
           position?: number
           quantity: number
           recipe_id: string
+          unit?: string | null
         }
         Update: {
           child_recipe_id?: string | null
@@ -696,6 +747,7 @@ export type Database = {
           position?: number
           quantity?: number
           recipe_id?: string
+          unit?: string | null
         }
         Relationships: [
           {
@@ -723,112 +775,112 @@ export type Database = {
       }
       recipes: {
         Row: {
-          description: string | null
-          yield_label: string
-          prep_min: number | null
+          bake_loss_pct: number
           bake_min: number | null
           bake_temp_c: number | null
-          rest_min: number | null
-          sheet_ingredients: NonNullable<Json>
-          steps: NonNullable<Json>
-          tips: string | null
-          ddm_value: number | null
-          ddm_unit: string | null
-          utensils: string[]
-          bake_loss_pct: number
           composition: NonNullable<Json>
           created_at: string
           daily_shop_forecast: number
+          ddm_unit: string | null
+          ddm_value: number | null
+          description: string | null
           feu_green_max: number
           feu_orange_max: number
           id: string
-          is_fictitious: boolean
           is_active: boolean
+          is_fictitious: boolean
           kind: Database["public"]["Enums"]["recipe_kind"]
           name: string
           notes: string | null
+          prep_min: number | null
           price_showcase_ht: number | null
           price_ttc: number | null
           price_vending_ttc: number | null
           price_wholesale_ht: number | null
+          rest_min: number | null
+          sheet_ingredients: NonNullable<Json>
           shelf_life_days: number | null
+          steps: NonNullable<Json>
+          tips: string | null
           unit_weight_g: number | null
           updated_at: string
           updated_by: string | null
+          utensils: string[]
           vat_rate: number
+          yield_label: string
           yield_units: number
         }
         ComputedFields: never
         Insert: {
-          description?: string | null
-          yield_label?: string
-          prep_min?: number | null
+          bake_loss_pct?: number
           bake_min?: number | null
           bake_temp_c?: number | null
-          rest_min?: number | null
-          sheet_ingredients?: NonNullable<Json>
-          steps?: NonNullable<Json>
-          tips?: string | null
-          ddm_value?: number | null
-          ddm_unit?: string | null
-          utensils?: string[]
-          bake_loss_pct?: number
           composition?: NonNullable<Json>
           created_at?: string
           daily_shop_forecast?: number
+          ddm_unit?: string | null
+          ddm_value?: number | null
+          description?: string | null
           feu_green_max?: number
           feu_orange_max?: number
           id?: string
-          is_fictitious?: boolean
           is_active?: boolean
+          is_fictitious?: boolean
           kind: Database["public"]["Enums"]["recipe_kind"]
           name: string
           notes?: string | null
+          prep_min?: number | null
           price_showcase_ht?: number | null
           price_ttc?: number | null
           price_vending_ttc?: number | null
           price_wholesale_ht?: number | null
+          rest_min?: number | null
+          sheet_ingredients?: NonNullable<Json>
           shelf_life_days?: number | null
+          steps?: NonNullable<Json>
+          tips?: string | null
           unit_weight_g?: number | null
           updated_at?: string
           updated_by?: string | null
+          utensils?: string[]
           vat_rate?: number
+          yield_label?: string
           yield_units?: number
         }
         Update: {
-          description?: string | null
-          yield_label?: string
-          prep_min?: number | null
+          bake_loss_pct?: number
           bake_min?: number | null
           bake_temp_c?: number | null
-          rest_min?: number | null
-          sheet_ingredients?: NonNullable<Json>
-          steps?: NonNullable<Json>
-          tips?: string | null
-          ddm_value?: number | null
-          ddm_unit?: string | null
-          utensils?: string[]
-          bake_loss_pct?: number
           composition?: NonNullable<Json>
           created_at?: string
           daily_shop_forecast?: number
+          ddm_unit?: string | null
+          ddm_value?: number | null
+          description?: string | null
           feu_green_max?: number
           feu_orange_max?: number
           id?: string
-          is_fictitious?: boolean
           is_active?: boolean
+          is_fictitious?: boolean
           kind?: Database["public"]["Enums"]["recipe_kind"]
           name?: string
           notes?: string | null
+          prep_min?: number | null
           price_showcase_ht?: number | null
           price_ttc?: number | null
           price_vending_ttc?: number | null
           price_wholesale_ht?: number | null
+          rest_min?: number | null
+          sheet_ingredients?: NonNullable<Json>
           shelf_life_days?: number | null
+          steps?: NonNullable<Json>
+          tips?: string | null
           unit_weight_g?: number | null
           updated_at?: string
           updated_by?: string | null
+          utensils?: string[]
           vat_rate?: number
+          yield_label?: string
           yield_units?: number
         }
         Relationships: [

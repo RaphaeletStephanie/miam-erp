@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "npm run build:engine && next dev",
+    "build": "npm run build:engine && next build",
+    "build:engine": "tsc -p tsconfig.engine.json && node scripts/fix-engine-bundle.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
