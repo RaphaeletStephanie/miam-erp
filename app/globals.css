@@ -23,7 +23,26 @@ body {
   font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
 }
 
+/* Filigrane logo M.I.A.M. sur l'intégralité de l'outil */
+.filigrane-miam {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url("/logo-blason.png");
+  background-repeat: repeat;
+  background-size: 220px 220px;
+  background-position: center;
+  opacity: 0.06;
+}
+
+.filigrane-contenu {
+  position: relative;
+  z-index: 1;
+}
+
 @media print {
   .no-print { display: none !important; }
   body { background: white; }
+  .filigrane-miam { display: none; }
 }
