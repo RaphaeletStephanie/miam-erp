@@ -970,9 +970,9 @@ function onRefSearch(id, query) {
   const cands = candidatesFor(query);
   const q = query.trim();
   const createOpt = q && !cands.some(c => c.name.toLowerCase() === q.toLowerCase())
-    ? `<div class="dd-item dd-create" onclick="openCreateIngredient(${id})">+ Créer « ${esc(q)} » dans le référentiel</div>`
+    ? `<div class="dd-item dd-create" onmousedown="event.preventDefault()" onclick="openCreateIngredient(${id})">+ Créer « ${esc(q)} » dans le référentiel</div>`
     : '';
-  dd.innerHTML = cands.map(c => `<div class="dd-item" onclick="selectRef(${id}, '${c.type}', '${c.id}')">${esc(c.name)}${c.type === 'recipe' ? ' <span class="dd-tag">pâton</span>' : ''}${c.type === 'ingredient' && c.obj.is_fictitious ? ' <span class="dd-tag dd-tag-fictif">FICTIF</span>' : ''}</div>`).join('') + createOpt;
+  dd.innerHTML = cands.map(c => `<div class="dd-item" onmousedown="event.preventDefault()" onclick="selectRef(${id}, '${c.type}', '${c.id}')">${esc(c.name)}${c.type === 'recipe' ? ' <span class="dd-tag">pâton</span>' : ''}${c.type === 'ingredient' && c.obj.is_fictitious ? ' <span class="dd-tag dd-tag-fictif">FICTIF</span>' : ''}</div>`).join('') + createOpt;
 }
 
 function closeDropdown(id) {
