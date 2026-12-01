@@ -30,7 +30,7 @@ function IngredientForm({ i }: { i?: Ingredient }) {
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { supabase } = await getCtx();
-  const [cat, stock] = await Promise.all([loadCatalog(supabase), loadStock(supabase)]);
+  const [cat, stock] = await Promise.all([loadCatalog(supabase, { withFictitious: true }), loadStock(supabase)]);
   const st = stock.sum((r) => r.ingredient_id != null);
   const usedIn = new Map<string, number>();
   cat.items.forEach((x) => x.ingredient_id && usedIn.set(x.ingredient_id, (usedIn.get(x.ingredient_id) ?? 0) + 1));

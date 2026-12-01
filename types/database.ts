@@ -393,6 +393,7 @@ export type Database = {
           allergens: string[]
           created_at: string
           id: string
+          is_fictitious: boolean
           is_local: boolean
           is_organic: boolean
           kind: Database["public"]["Enums"]["ingredient_kind"]
@@ -413,6 +414,7 @@ export type Database = {
           allergens?: string[]
           created_at?: string
           id?: string
+          is_fictitious?: boolean
           is_local?: boolean
           is_organic?: boolean
           kind?: Database["public"]["Enums"]["ingredient_kind"]
@@ -432,6 +434,7 @@ export type Database = {
           allergens?: string[]
           created_at?: string
           id?: string
+          is_fictitious?: boolean
           is_local?: boolean
           is_organic?: boolean
           kind?: Database["public"]["Enums"]["ingredient_kind"]
@@ -739,6 +742,7 @@ export type Database = {
           feu_green_max: number
           feu_orange_max: number
           id: string
+          is_fictitious: boolean
           is_active: boolean
           kind: Database["public"]["Enums"]["recipe_kind"]
           name: string
@@ -775,6 +779,7 @@ export type Database = {
           feu_green_max?: number
           feu_orange_max?: number
           id?: string
+          is_fictitious?: boolean
           is_active?: boolean
           kind: Database["public"]["Enums"]["recipe_kind"]
           name: string
@@ -810,6 +815,7 @@ export type Database = {
           feu_green_max?: number
           feu_orange_max?: number
           id?: string
+          is_fictitious?: boolean
           is_active?: boolean
           kind?: Database["public"]["Enums"]["recipe_kind"]
           name?: string

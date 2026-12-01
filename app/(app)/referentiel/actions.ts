@@ -167,7 +167,7 @@ export async function addItem(f: FormData) {
     const quantity = reqNum(f, "quantity", "Quantité");
     if (quantity <= 0) throw new UserError("Quantité > 0");
     if (type === "R") {
-      const cat = await loadCatalog(supabase);
+      const cat = await loadCatalog(supabase, { withFictitious: true });
       const sim = buildBom([...cat.bom.ingredients.values()], [...cat.bom.recipes.values()], [...cat.items.map((x) => ({ ...x })), { recipe_id, ingredient_id: null, child_recipe_id: id, quantity }]);
       unitCogs(sim, recipe_id); // lève une erreur si boucle
     }

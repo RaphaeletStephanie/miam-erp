@@ -1,5 +1,5 @@
 import "server-only";
-import { buildBom, unitCogs, recipeAllergens, channelFeux, worstFeu, inflationAlert, BomError, type Bom, type Feu, type ChannelKey } from "@/lib/engine";
+import { buildBom, excludeFictitious, unitCogs, recipeAllergens, channelFeux, worstFeu, inflationAlert, BomError, type Bom, type Feu, type ChannelKey } from "@/lib/engine";
 import type { Tables } from "@/types/database";
 import type { getCtx } from "@/lib/session";
 
@@ -13,16 +13,16 @@ export type RecipeView = Recipe & {
   feux: { channel: ChannelKey; priceHt: number; ratio: number | null; feu: Feu }[]; worst: Feu;
 };
 
-/** Référentiel complet + calculs temps réel (source unique de vérité). */
-export async function loadCatalog(supabase: Sb) {
+/** Référentiel complet + calculs temps réel (source unique de vérité).
+ *  Données fictives exclues par défaut ; `withFictitious` uniquement pour l'affichage du référentiel. */
+export async function loadCatalog(supabase: Sb, opts: { withFictitious?: boolean } = {}) {
   const [ing, rec, items] = await Promise.all([
     supabase.from("ingredients").select("*").order("name"),
     supabase.from("recipes").select("*").order("name"),
     supabase.from("recipe_items").select("*").order("position"),
   ]);
-  const ingredients = ing.data ?? [];
-  const recipes = rec.data ?? [];
-  const recipeItems = items.data ?? [];
+  const all = { ingredients: ing.data ?? [], recipes: rec.data ?? [], items: items.data ?? [] };
+  const { ingredients, recipes, items: recipeItems } = opts.withFictitious ? all : excludeFictitious(all.ingredients, all.recipes, all.items);
   const bom = buildBom(
     ingredients.map((i) => ({ id: i.id, name: i.name, purchase_unit: i.purchase_unit, unit_cost_ht: i.unit_cost_ht, loss_pct: i.loss_pct, allergens: i.allergens, kind: i.kind })),
     recipes.map((r) => ({ id: r.id, name: r.name, kind: r.kind, yield_units: r.yield_units, unit_weight_g: r.unit_weight_g })),

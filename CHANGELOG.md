@@ -1,4 +1,9 @@
 # Changelog
+## 1.0.2 — 2026-12-01
+- Migration `006_is_fictitious` : marqueur `is_fictitious` sur `ingredients` et `recipes`.
+- Données fictives exclues de tous les calculs (`excludeFictitious`, `lib/engine/fictitious.ts`, testé) via `loadCatalog` ; visibles dans le référentiel (`withFictitious: true`) et dans le générateur (mention « Fictive »).
+- Reprise de miam-test (01/12/2026) : 84 matières → `ingredients` (prix le plus récent, réel prioritaire), 38 recettes (étapes, fiche ingrédients, DDM, ustensiles) + 268 lignes de nomenclature, toutes marquées fictives. Identifiants conservés.
+- Règle levée : données fictives autorisées en base si marquées (CLAUDE.md).
 ## 1.0.1 — 2026-12-01
 - Générateur de recettes intégré (`public/generateur-recettes.html`) : même connexion que l'outil (session Supabase partagée par cookies, page protégée par le proxy) ; carte « Générateur recettes » de la landing = formulaire de connexion qui ouvre le générateur.
 - Enregistrement dans le schéma miam-erp : `recipes` (fiche : `sheet_ingredients`, `steps`, `utensils`, DDM, `tips`, type Produit fini / Pâton), `recipe_items` (lignes ingrédients converties en g/ml ; sous-recettes saisies dans l'outil conservées), `ingredients` (retrouvé par nom, sinon créé à 0 € HT à compléter).

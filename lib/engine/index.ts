@@ -7,3 +7,4 @@ export * from "./production";
 export * from "./kpi";
 export * from "./bp";
 export * from "./sheet";
+export * from "./fictitious";

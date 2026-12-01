@@ -963,7 +963,7 @@ async function loadRecettes() {
 
   const { data, error } = await sb
     .from('recipes')
-    .select('id, name, kind, yield_units, yield_label, created_at')
+    .select('id, name, kind, yield_units, yield_label, created_at, is_fictitious')
     .in('kind', ['PRODUIT_FINI', 'PATON'])
     .order('created_at', { ascending: false });
 
@@ -990,7 +990,7 @@ async function loadRecettes() {
     card.className = 'recette-card';
     const date  = r.created_at ? new Date(r.created_at).toLocaleDateString('fr-FR') : '';
     const qte   = r.yield_units ? `${Number(r.yield_units)} ${r.yield_label || ''}` : '';
-    const meta  = [r.kind === 'PATON' ? 'Pâton' : 'Produit fini', qte].filter(Boolean).join(' · ');
+    const meta  = [r.kind === 'PATON' ? 'Pâton' : 'Produit fini', qte, r.is_fictitious ? 'Fictive' : ''].filter(Boolean).join(' · ');
     card.innerHTML = `
       <div class="name">${esc(r.name || '(sans nom)')}</div>
       ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}

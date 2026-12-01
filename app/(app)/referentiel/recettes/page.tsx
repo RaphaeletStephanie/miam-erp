@@ -12,7 +12,7 @@ const KINDS: [string, string][] = [["PATON", "Niveau 2 · Semi-fini / pâton"], 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { supabase } = await getCtx();
-  const cat = await loadCatalog(supabase);
+  const cat = await loadCatalog(supabase, { withFictitious: true });
   return (
     <>
       <PageHeader title="Référentiel" subtitle="Niveaux 2 à 4 : COGS récursif, allergènes propagés, feu tricolore par canal." />

@@ -12,7 +12,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { id } = await params;
   const sp = await searchParams;
   const { supabase } = await getCtx();
-  const cat = await loadCatalog(supabase);
+  const cat = await loadCatalog(supabase, { withFictitious: true });
   const r = cat.byId.get(id);
   if (!r) notFound();
   const items = cat.items.filter((x) => x.recipe_id === id);
