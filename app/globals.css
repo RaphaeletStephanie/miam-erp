@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* Charte M.I.A.M. (reprise de l'existant) : crème et brun */
+:root {
+  --creme: #fbf6ee;
+  --brun: #5b3a29;
+  --brun-clair: #8a5a3f;
+  --texte: #2b211b;
+  --bord: #e7dccd;
+}
+
+@theme inline {
+  --color-creme: var(--creme);
+  --color-brun: var(--brun);
+  --color-brun-clair: var(--brun-clair);
+  --color-texte: var(--texte);
+  --color-bord: var(--bord);
+}
+
+body {
+  background: var(--creme);
+  color: var(--texte);
+  font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+}

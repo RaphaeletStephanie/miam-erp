@@ -1,11 +1,12 @@
 // Exemple officiel Supabase (examples/auth/nextjs, commit fa9594b).
 import { createServerClient } from '@supabase/ssr'
+import type { Database } from '@/types/database'
 import { cookies } from 'next/headers'
 
 export async function createClient() {
   const cookieStore = await cookies()
 
-  return createServerClient(
+  return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {

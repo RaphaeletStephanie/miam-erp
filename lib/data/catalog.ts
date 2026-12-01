@@ -1,0 +1,62 @@
+import "server-only";
+import { buildBom, unitCogs, recipeAllergens, channelFeux, worstFeu, inflationAlert, BomError, type Bom, type Feu, type ChannelKey } from "@/lib/engine";
+import type { Tables } from "@/types/database";
+import type { getCtx } from "@/lib/session";
+
+type Sb = Awaited<ReturnType<typeof getCtx>>["supabase"];
+export type Ingredient = Tables<"ingredients">;
+export type Recipe = Tables<"recipes">;
+export type RecipeItem = Tables<"recipe_items">;
+
+export type RecipeView = Recipe & {
+  cogs: number | null; error: string | null; allergens: string[];
+  feux: { channel: ChannelKey; priceHt: number; ratio: number | null; feu: Feu }[]; worst: Feu;
+};
+
+/** Référentiel complet + calculs temps réel (source unique de vérité). */
+export async function loadCatalog(supabase: Sb) {
+  const [ing, rec, items] = await Promise.all([
+    supabase.from("ingredients").select("*").order("name"),
+    supabase.from("recipes").select("*").order("name"),
+    supabase.from("recipe_items").select("*").order("position"),
+  ]);
+  const ingredients = ing.data ?? [];
+  const recipes = rec.data ?? [];
+  const recipeItems = items.data ?? [];
+  const bom = buildBom(
+    ingredients.map((i) => ({ id: i.id, name: i.name, purchase_unit: i.purchase_unit, unit_cost_ht: i.unit_cost_ht, loss_pct: i.loss_pct, allergens: i.allergens, kind: i.kind })),
+    recipes.map((r) => ({ id: r.id, name: r.name, kind: r.kind, yield_units: r.yield_units, unit_weight_g: r.unit_weight_g })),
+    recipeItems.map((x) => ({ recipe_id: x.recipe_id, ingredient_id: x.ingredient_id, child_recipe_id: x.child_recipe_id, quantity: x.quantity })),
+  );
+  const memo = new Map<string, number>();
+  const views: RecipeView[] = recipes.map((r) => {
+    let cogs: number | null = null, error: string | null = null, allergens: string[] = [];
+    try {
+      cogs = unitCogs(bom, r.id, memo);
+      allergens = recipeAllergens(bom, r.id);
+    } catch (e) {
+      error = e instanceof BomError ? e.message : String(e);
+    }
+    const hasItems = (bom.items.get(r.id) ?? []).length > 0;
+    const feux = cogs != null && hasItems ? channelFeux(r, cogs) : [];
+    return { ...r, cogs: hasItems ? cogs : null, error, allergens, feux, worst: worstFeu(feux.map((f) => f.feu)) };
+  });
+  const byId = new Map(views.map((v) => [v.id, v]));
+  const ingById = new Map(ingredients.map((i) => [i.id, i]));
+  const inflation = ingredients.map((i) => ({ i, ...inflationAlert(i.previous_unit_cost_ht, i.unit_cost_ht) })).filter((x) => x.alert);
+  return { ingredients, recipes: views, items: recipeItems, bom, byId, ingById, inflation };
+}
+export type Catalog = Awaited<ReturnType<typeof loadCatalog>>;
+export type { Bom };
+
+/** Niveaux de stock agrégés. */
+export async function loadStock(supabase: Sb) {
+  const { data } = await supabase.from("stock_levels").select("*");
+  const rows = (data ?? []).map((r) => ({ ...r, quantity: Number(r.quantity) }));
+  const sum = (pred: (r: (typeof rows)[number]) => boolean) => {
+    const m = new Map<string, number>();
+    for (const r of rows) if (pred(r)) { const k = (r.recipe_id ?? r.ingredient_id) as string; m.set(k, (m.get(k) ?? 0) + r.quantity); }
+    return m;
+  };
+  return { rows, sum };
+}
