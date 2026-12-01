@@ -1,5 +1,5 @@
 import "server-only";
-import { buildBom, excludeFictitious, unitCogs, recipeAllergens, channelFeux, worstFeu, inflationAlert, BomError, type Bom, type Feu, type ChannelKey } from "@/lib/engine";
+import { buildBom, excludeFictitious, unitCogs, recipeAllergens, channelFeux, worstFeu, inflationAlert, convertToEngineQuantity, BomError, type Bom, type Feu, type ChannelKey, type LineUnit } from "@/lib/engine";
 import type { Tables } from "@/types/database";
 import type { getCtx } from "@/lib/session";
 
@@ -23,10 +23,19 @@ export async function loadCatalog(supabase: Sb, opts: { withFictitious?: boolean
   ]);
   const all = { ingredients: ing.data ?? [], recipes: rec.data ?? [], items: items.data ?? [] };
   const { ingredients, recipes, items: recipeItems } = opts.withFictitious ? all : excludeFictitious(all.ingredients, all.recipes, all.items);
+  const ingByIdRaw = new Map(ingredients.map((i) => [i.id, i]));
+  // recipe_items.quantity est saisie dans l'unité de la ligne (recipe_items.unit) : on la convertit
+  // ici vers l'unité moteur de l'ingrédient (g / mL / pièce) avant tout calcul de coût (unit absent
+  // = déjà dans l'unité moteur, lignes saisies avant l'ajout de cette colonne).
   const bom = buildBom(
     ingredients.map((i) => ({ id: i.id, name: i.name, purchase_unit: i.purchase_unit, unit_cost_ht: i.unit_cost_ht, loss_pct: i.loss_pct, allergens: i.allergens, kind: i.kind })),
     recipes.map((r) => ({ id: r.id, name: r.name, kind: r.kind, yield_units: r.yield_units, unit_weight_g: r.unit_weight_g })),
-    recipeItems.map((x) => ({ recipe_id: x.recipe_id, ingredient_id: x.ingredient_id, child_recipe_id: x.child_recipe_id, quantity: x.quantity })),
+    recipeItems.map((x) => {
+      if (!x.ingredient_id) return { recipe_id: x.recipe_id, ingredient_id: null, child_recipe_id: x.child_recipe_id, quantity: Number(x.quantity) };
+      const ing = ingByIdRaw.get(x.ingredient_id);
+      const conv = ing ? convertToEngineQuantity(Number(x.quantity), x.unit as LineUnit | null, ing) : { value: null };
+      return { recipe_id: x.recipe_id, ingredient_id: x.ingredient_id, child_recipe_id: null, quantity: conv.value ?? 0 };
+    }),
   );
   const memo = new Map<string, number>();
   const views: RecipeView[] = recipes.map((r) => {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCtx } from "@/lib/session";
 import { loadCatalog } from "@/lib/data/catalog";
-import { ingredientLineCost, unitCogs, finishedUnitsIn, htFromTtc } from "@/lib/engine";
+import { ingredientLineCost, unitCogs, finishedUnitsIn, htFromTtc, convertToEngineQuantity, type LineUnit } from "@/lib/engine";
 import { eur, pct, label, nb } from "@/lib/format";
 import { PageHeader, Flash, Card, Allergens, FeuBadge, F, Options, Kpi, Empty, inputCls, btnCls, btnDanger, btnGhost, th, td, tdNum, type SP } from "@/components/ui/kit";
 import { updateRecipe, deleteRecipe, addItem, updateItem, removeItem, updateRecipeSheet } from "../../actions";
@@ -54,7 +54,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   const ing = x.ingredient_id ? cat.ingById.get(x.ingredient_id) : null;
                   const child = x.child_recipe_id ? cat.byId.get(x.child_recipe_id) : null;
                   let cost: number | null = null;
-                  try { cost = ing ? ingredientLineCost({ ...ing, allergens: ing.allergens }, x.quantity) : child ? x.quantity * unitCogs(cat.bom, child.id) : null; } catch { cost = null; }
+                  try {
+                    if (ing) {
+                      const conv = convertToEngineQuantity(Number(x.quantity), x.unit as LineUnit | null, ing);
+                      cost = conv.value != null ? ingredientLineCost({ ...ing, allergens: ing.allergens }, conv.value) : null;
+                    } else if (child) cost = x.quantity * unitCogs(cat.bom, child.id);
+                  } catch { cost = null; }
                   return (
                     <tr key={x.id}>
                       <td className={td}>{ing ? <>{ing.name} <span className="text-xs text-brun-clair">({label(ing.kind)})</span></> : child ? <Link className="text-brun underline" href={`/referentiel/recettes/${child.id}`}>{child.name}</Link> : "?"}</td>
@@ -62,7 +67,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                         <form action={updateItem} className="flex items-center justify-end gap-1">
                           <input type="hidden" name="id" value={x.id} /><input type="hidden" name="recipe_id" value={id} />
                           <input name="quantity" defaultValue={x.quantity} inputMode="decimal" className={inputCls + " w-24 text-right"} />
-                          <span className="w-8 text-left text-xs">{ing ? unitHint(ing.id) : "u."}</span>
+                          <span className="w-8 text-left text-xs">{ing ? (x.unit ?? unitHint(ing.id)) : "u."}</span>
                           <button className="text-xs text-brun underline">OK</button>
                         </form>
                       </td>

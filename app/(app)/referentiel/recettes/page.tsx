@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { getCtx } from "@/lib/session";
 import { loadCatalog } from "@/lib/data/catalog";
+import { loadRepriseQueue } from "@/lib/data/reprise";
 import { eur, pct, label } from "@/lib/format";
-import { PageHeader, Flash, Card, Allergens, FeuBadge, Empty, th, td, tdNum, type SP } from "@/components/ui/kit";
+import { PageHeader, Flash, Card, Allergens, FeuBadge, Empty, btnGhost, Badge, th, td, tdNum, type SP } from "@/components/ui/kit";
 import { createRecipeSheet } from "../actions";
 import { RecipeSheetForm } from "./sheet-form";
 import { RefTabs } from "../tabs";
@@ -12,10 +13,17 @@ const KINDS: [string, string][] = [["PATON", "Niveau 2 · Semi-fini / pâton"], 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { supabase } = await getCtx();
-  const cat = await loadCatalog(supabase, { withFictitious: true });
+  const [cat, repriseQueue] = await Promise.all([
+    loadCatalog(supabase, { withFictitious: true }),
+    loadRepriseQueue(supabase),
+  ]);
   return (
     <>
-      <PageHeader title="Référentiel" subtitle="Niveaux 2 à 4 : COGS récursif, allergènes propagés, feu tricolore par canal." />
+      <PageHeader title="Référentiel" subtitle="Niveaux 2 à 4 : COGS récursif, allergènes propagés, feu tricolore par canal.">
+        <Link href="/referentiel/recettes/reprise" className={btnGhost}>
+          ↻ Reprise des recettes {repriseQueue.length > 0 && <Badge tone="amber">{repriseQueue.length}</Badge>}
+        </Link>
+      </PageHeader>
       <RefTabs current="/referentiel/recettes" />
       <Flash sp={sp} />
       <Card title="Nouvelle recette" className="mb-4">

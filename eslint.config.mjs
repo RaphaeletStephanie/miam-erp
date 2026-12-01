@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Moteur de calcul compilé pour le générateur autonome (généré, non versionné).
+    "public/engine/**",
   ]),
 ]);
 

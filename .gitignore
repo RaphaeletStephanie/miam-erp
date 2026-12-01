@@ -15,5 +15,7 @@ coverage/
 supabase/.temp/
 next-env.d.ts
 *.tsbuildinfo
+# Moteur de calcul compilé pour le générateur autonome (régénéré par `npm run build`)
+/public/engine/
 /test-results/
 /playwright-report/
