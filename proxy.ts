@@ -22,6 +22,6 @@ export const config = {
      * - generateur-recettes.html (générateur autonome, connexion propre)
      * Feel free to modify this pattern to include more paths.
      */
-    '/((?!_next/static|_next/image|favicon.ico|generateur-recettes\\.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+        '/((?!_next/static|_next/image|favicon.ico|generateur-recettes\\.html|engine/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }
