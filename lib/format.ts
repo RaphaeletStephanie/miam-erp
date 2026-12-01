@@ -30,3 +30,5 @@ export const LABELS: Record<string, string> = {
   REVENDEUR_VITRINE: "Revendeur (vitrine)", REVENDEUR_GROSSISTE: "Revendeur (grossiste)",
 };
 export const label = (k: string | null | undefined) => (k ? (LABELS[k] ?? k) : "—");
+/** Décalage de jours depuis maintenant (fonction utilitaire hors rendu). */
+export const shiftDays = (n: number) => new Date(Date.now() + n * 86400000);

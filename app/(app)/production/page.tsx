@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getCtx } from "@/lib/session";
 import { buildPlan } from "@/lib/data/production";
-import { nb, label, date } from "@/lib/format";
+import { nb, label, date, shiftDays } from "@/lib/format";
 import { PageHeader, Flash, Card, Kpi, Empty, F, inputCls, btnCls, btnGhost, th, td, tdNum, spGet, type SP } from "@/components/ui/kit";
 import { doughDone, bakeDone } from "./actions";
 
@@ -10,7 +10,7 @@ const SRC_LABEL: Record<string, string> = { BOUTIQUE: "Boutique", ABONNEMENTS: "
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const tomorrow = shiftDays(1).toISOString().slice(0, 10);
   const day = spGet(sp, "jour") ?? tomorrow;
   const { supabase } = await getCtx();
   const { plan, cat, machineNeeds, stock } = await buildPlan(supabase, day);

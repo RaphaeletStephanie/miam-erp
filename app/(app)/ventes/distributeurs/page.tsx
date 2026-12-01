@@ -1,7 +1,7 @@
 import { getCtx } from "@/lib/session";
 import { loadCatalog, loadStock } from "@/lib/data/catalog";
 import { fillRate, restockNeed } from "@/lib/engine";
-import { eur, pct, label, dateTime } from "@/lib/format";
+import { eur, pct, label, dateTime, shiftDays } from "@/lib/format";
 import { PageHeader, Flash, Card, Kpi, F, Options, Empty, Badge, inputCls, btnCls, th, td, tdNum, type SP } from "@/components/ui/kit";
 import { vendingReading } from "../actions";
 import { transfer } from "../../stocks/actions";
@@ -10,7 +10,7 @@ import { SalesTabs } from "../tabs";
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { supabase } = await getCtx();
-  const d30 = new Date(Date.now() - 30 * 86400000).toISOString();
+  const d30 = shiftDays(-30).toISOString();
   const [cat, stock, eR, oR] = await Promise.all([
     loadCatalog(supabase), loadStock(supabase),
     supabase.from("equipments").select("*, sales_points(name,address)").in("type", ["DISTRIBUTEUR", "CASIER"]).order("name"),

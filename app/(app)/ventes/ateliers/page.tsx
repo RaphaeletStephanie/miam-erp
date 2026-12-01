@@ -1,16 +1,35 @@
 import Link from "next/link";
 import { getCtx } from "@/lib/session";
 import { loadCatalog } from "@/lib/data/catalog";
-import { eur, pct, label, dateTime } from "@/lib/format";
+import { eur, pct, label, dateTime, shiftDays } from "@/lib/format";
 import { PageHeader, Flash, Card, Kpi, F, Options, Empty, Badge, Allergens, AllergenPicker, inputCls, btnCls, btnGhost, btnDanger, th, td, tdNum, type SP } from "@/components/ui/kit";
 import { saveWorkshop, createSession, addBooking, updateBooking, setSessionStatus, sessionDocument } from "../actions";
 import { SalesTabs } from "../tabs";
 import type { Tables } from "@/types/database";
 
+function WorkshopForm({ w, kits, eqs }: { w?: Tables<"workshops">; kits: { id: string; name: string; cogs: number | null }[]; eqs: { id: string; name: string; type: string; workstations: number | null }[] }) {
+  return (
+    <form action={saveWorkshop} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+      {w && <input type="hidden" name="id" value={w.id} />}
+      <F label="Nom" className="lg:col-span-2"><input name="name" required defaultValue={w?.name} className={inputCls} /></F>
+      <F label="Segment"><select name="audience_type" defaultValue={w?.audience_type ?? "B2C"} className={inputCls}><Options items={[["B2C", "Classique B2C"], ["B2G", "Scolaire / collectivité B2G"]]} /></select></F>
+      <F label="Tarification"><select name="pricing" defaultValue={w?.pricing ?? "PAR_PERSONNE"} className={inputCls}><Options items={[["PAR_PERSONNE", "Par personne"], ["FORFAIT", "Forfait groupe / classe"]]} /></select></F>
+      <F label="Prix HT"><input name="price_ht" required defaultValue={w?.price_ht} inputMode="decimal" className={inputCls} /></F>
+      <F label="Capacité max fiche"><input name="max_participants" required defaultValue={w?.max_participants ?? 10} inputMode="numeric" className={inputCls} /></F>
+      <F label="Durée (min)"><input name="duration_minutes" defaultValue={w?.duration_minutes ?? 120} inputMode="numeric" className={inputCls} /></F>
+      <F label="Four occupé (min)"><input name="oven_minutes" defaultValue={w?.oven_minutes ?? 0} inputMode="numeric" className={inputCls} /></F>
+      <F label="Kit matière / participant (niveau 4)" className="lg:col-span-2"><select name="kit_recipe_id" defaultValue={w?.kit_recipe_id ?? ""} className={inputCls}><Options empty="—" items={kits.map((k) => [k.id, `${k.name} (${eur(k.cogs)})`])} /></select></F>
+      <F label="Autre coût kit HT"><input name="kit_extra_cost_ht" defaultValue={w?.kit_extra_cost_ht ?? 0} inputMode="decimal" className={inputCls} /></F>
+      <fieldset className="lg:col-span-6"><div className="text-xs font-medium text-brun-clair">Équipements bloqués pendant la séance</div><div className="mt-1 flex flex-wrap gap-3">{eqs.map((e) => <label key={e.id} className="flex items-center gap-1 text-xs"><input type="checkbox" name="required_equipment_ids" value={e.id} defaultChecked={w?.required_equipment_ids.includes(e.id)} />{e.name}{e.type === "POSTE_ATELIER" ? ` (${e.workstations ?? "?"} postes)` : ""}</label>)}</div></fieldset>
+      <div className="lg:col-span-6"><button className={btnCls}>{w ? "Enregistrer" : "Créer la fiche"}</button></div>
+    </form>
+  );
+}
+
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { supabase } = await getCtx();
-  const from = new Date(Date.now() - 7 * 86400000).toISOString();
+  const from = shiftDays(-7).toISOString();
   const [cat, wR, sR, eR, oR] = await Promise.all([
     loadCatalog(supabase),
     supabase.from("workshops").select("*").order("audience_type").order("name"),
@@ -28,22 +47,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     const cap = ss.reduce((a, s) => a + s.capacity, 0), seats = ss.reduce((a, s) => a + s.workshop_bookings.reduce((x, b) => x + b.seats, 0), 0);
     return cap ? seats / cap : null;
   };
-  const WorkshopForm = ({ w }: { w?: Tables<"workshops"> }) => (
-    <form action={saveWorkshop} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-      {w && <input type="hidden" name="id" value={w.id} />}
-      <F label="Nom" className="lg:col-span-2"><input name="name" required defaultValue={w?.name} className={inputCls} /></F>
-      <F label="Segment"><select name="audience_type" defaultValue={w?.audience_type ?? "B2C"} className={inputCls}><Options items={[["B2C", "Classique B2C"], ["B2G", "Scolaire / collectivité B2G"]]} /></select></F>
-      <F label="Tarification"><select name="pricing" defaultValue={w?.pricing ?? "PAR_PERSONNE"} className={inputCls}><Options items={[["PAR_PERSONNE", "Par personne"], ["FORFAIT", "Forfait groupe / classe"]]} /></select></F>
-      <F label="Prix HT"><input name="price_ht" required defaultValue={w?.price_ht} inputMode="decimal" className={inputCls} /></F>
-      <F label="Capacité max fiche"><input name="max_participants" required defaultValue={w?.max_participants ?? 10} inputMode="numeric" className={inputCls} /></F>
-      <F label="Durée (min)"><input name="duration_minutes" defaultValue={w?.duration_minutes ?? 120} inputMode="numeric" className={inputCls} /></F>
-      <F label="Four occupé (min)"><input name="oven_minutes" defaultValue={w?.oven_minutes ?? 0} inputMode="numeric" className={inputCls} /></F>
-      <F label="Kit matière / participant (niveau 4)" className="lg:col-span-2"><select name="kit_recipe_id" defaultValue={w?.kit_recipe_id ?? ""} className={inputCls}><Options empty="—" items={kits.map((k) => [k.id, `${k.name} (${eur(k.cogs)})`])} /></select></F>
-      <F label="Autre coût kit HT"><input name="kit_extra_cost_ht" defaultValue={w?.kit_extra_cost_ht ?? 0} inputMode="decimal" className={inputCls} /></F>
-      <fieldset className="lg:col-span-6"><div className="text-xs font-medium text-brun-clair">Équipements bloqués pendant la séance</div><div className="mt-1 flex flex-wrap gap-3">{eqs.map((e) => <label key={e.id} className="flex items-center gap-1 text-xs"><input type="checkbox" name="required_equipment_ids" value={e.id} defaultChecked={w?.required_equipment_ids.includes(e.id)} />{e.name}{e.type === "POSTE_ATELIER" ? ` (${e.workstations ?? "?"} postes)` : ""}</label>)}</div></fieldset>
-      <div className="lg:col-span-6"><button className={btnCls}>{w ? "Enregistrer" : "Créer la fiche"}</button></div>
-    </form>
-  );
   return (
     <>
       <PageHeader title="Ateliers pédagogiques" subtitle="B2C (grand public, anniversaires) et B2G (écoles, collectivités) — jauge plafonnée, allergènes bloquants, TVA 20 %." />
@@ -122,11 +125,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         </Card>
         <Card title="Fiches ateliers">
           {workshops.length === 0 ? <Empty>Aucune fiche.</Empty> : (
-            <ul className="space-y-1 text-sm">{workshops.map((w) => <li key={w.id}><details><summary className="cursor-pointer"><Badge tone={w.audience_type === "B2G" ? "brun" : "green"}>{w.audience_type}</Badge> {w.name} · {eur(w.price_ht)} HT {w.pricing === "PAR_PERSONNE" ? "/ pers." : "/ groupe"} · max {w.max_participants}</summary><div className="mt-2 rounded-md bg-creme p-2"><WorkshopForm w={w} /></div></details></li>)}</ul>
+            <ul className="space-y-1 text-sm">{workshops.map((w) => <li key={w.id}><details><summary className="cursor-pointer"><Badge tone={w.audience_type === "B2G" ? "brun" : "green"}>{w.audience_type}</Badge> {w.name} · {eur(w.price_ht)} HT {w.pricing === "PAR_PERSONNE" ? "/ pers." : "/ groupe"} · max {w.max_participants}</summary><div className="mt-2 rounded-md bg-creme p-2"><WorkshopForm w={w} kits={kits} eqs={eqs} /></div></details></li>)}</ul>
           )}
         </Card>
       </div>
-      <Card title="Nouvelle fiche atelier" className="mt-4"><WorkshopForm /></Card>
+      <Card title="Nouvelle fiche atelier" className="mt-4"><WorkshopForm kits={kits} eqs={eqs} /></Card>
     </>
   );
 }

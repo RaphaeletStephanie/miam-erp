@@ -2,7 +2,7 @@ import { getCtx } from "@/lib/session";
 import { loadCatalog } from "@/lib/data/catalog";
 import { finishedOf } from "@/lib/data/sales";
 import { mrrHt, churnRate, recipeAllergens, ALLERGEN_LABEL } from "@/lib/engine";
-import { eur, pct, label, date } from "@/lib/format";
+import { eur, pct, label, date, shiftDays } from "@/lib/format";
 import { PageHeader, Flash, Card, Kpi, F, Options, Empty, Badge, Allergens, AllergenPicker, inputCls, btnCls, btnGhost, th, td, tdNum, spGet, type SP } from "@/components/ui/kit";
 import { saveSubscription, setSubscriptionStatus, prepareSubscriptions } from "../actions";
 import { SalesTabs } from "../tabs";
@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const fName = new Map(formulas.map((f) => [f.id, f]));
   const lockerName = new Map(lockers.map((l) => [l.id, l.name]));
   const lite = subs.map((s) => ({ status: s.status, frequency: s.frequency, start_date: s.start_date, end_date: s.end_date, price_ttc: fName.get(s.formula_id)?.price_ttc ?? 0, vat_rate: fName.get(s.formula_id)?.vat_rate ?? 5.5 }));
-  const now = new Date(), d30 = new Date(Date.now() - 30 * 86400000);
+  const now = shiftDays(0), d30 = shiftDays(-30);
   const due = subs.filter((s) => s.status === "ACTIF" && s.next_delivery_date && s.next_delivery_date <= day);
   const prep = new Map<string, number>();
   for (const s of due) for (const x of finishedOf(cat.bom, s.formula_id, 1)) prep.set(x.recipeId, (prep.get(x.recipeId) ?? 0) + x.qty);
