@@ -1,0 +1,19 @@
+# Dépendances et builds
+node_modules/
+.next/
+out/
+dist/
+coverage/
+# Secrets : ne jamais versionner
+.env
+.env.*
+!.env.example
+# Divers
+.DS_Store
+*.log
+.vercel
+supabase/.temp/
+next-env.d.ts
+*.tsbuildinfo
+/test-results/
+/playwright-report/

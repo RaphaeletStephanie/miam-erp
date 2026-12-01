@@ -1,0 +1,110 @@
+/** Nomenclature multi-niveaux : COGS récursif, allergènes, explosion des besoins. Fonctions pures. */
+export type PurchaseUnit = "KG" | "L" | "PIECE";
+export type RecipeKind = "PATON" | "PRODUIT_FINI" | "COFFRET" | "ABONNEMENT" | "KIT_ATELIER";
+export type EngineIngredient = { id: string; name: string; purchase_unit: PurchaseUnit; unit_cost_ht: number; loss_pct: number; allergens: string[]; kind?: "INGREDIENT" | "EMBALLAGE" };
+export type EngineRecipe = { id: string; name: string; kind: RecipeKind; yield_units: number; unit_weight_g?: number | null };
+export type EngineItem = { recipe_id: string; ingredient_id: string | null; child_recipe_id: string | null; quantity: number };
+
+export class BomError extends Error {}
+
+export type Bom = {
+  ingredients: Map<string, EngineIngredient>;
+  recipes: Map<string, EngineRecipe>;
+  items: Map<string, EngineItem[]>;
+};
+
+export function buildBom(ingredients: EngineIngredient[], recipes: EngineRecipe[], items: EngineItem[]): Bom {
+  const byRecipe = new Map<string, EngineItem[]>();
+  for (const it of items) {
+    const l = byRecipe.get(it.recipe_id) ?? [];
+    l.push(it);
+    byRecipe.set(it.recipe_id, l);
+  }
+  return {
+    ingredients: new Map(ingredients.map((i) => [i.id, { ...i, unit_cost_ht: Number(i.unit_cost_ht), loss_pct: Number(i.loss_pct) }])),
+    recipes: new Map(recipes.map((r) => [r.id, { ...r, yield_units: Number(r.yield_units) || 1 }])),
+    items: byRecipe,
+  };
+}
+
+/** Coût d'une ligne ingrédient : quantité nette × (1 + % perte) × prix unitaire HT (prix au kg/L ramené au g/ml). */
+export function ingredientLineCost(ing: EngineIngredient, quantity: number): number {
+  const perUnit = ing.purchase_unit === "PIECE" ? ing.unit_cost_ht : ing.unit_cost_ht / 1000;
+  return quantity * (1 + ing.loss_pct / 100) * perUnit;
+}
+
+/** COGS d'une unité de recette (coût du lot ÷ rendement). Emballages = lignes ingrédient de type EMBALLAGE. */
+export function unitCogs(bom: Bom, recipeId: string, memo = new Map<string, number>(), stack: string[] = []): number {
+  const cached = memo.get(recipeId);
+  if (cached !== undefined) return cached;
+  if (stack.includes(recipeId)) throw new BomError(`Boucle de nomenclature : ${[...stack, recipeId].map((id) => bom.recipes.get(id)?.name ?? id).join(" → ")}`);
+  const recipe = bom.recipes.get(recipeId);
+  if (!recipe) throw new BomError(`Recette inconnue : ${recipeId}`);
+  let batch = 0;
+  for (const it of bom.items.get(recipeId) ?? []) {
+    if (it.ingredient_id) {
+      const ing = bom.ingredients.get(it.ingredient_id);
+      if (!ing) throw new BomError(`Ingrédient inconnu dans « ${recipe.name} »`);
+      batch += ingredientLineCost(ing, Number(it.quantity));
+    } else if (it.child_recipe_id) {
+      batch += Number(it.quantity) * unitCogs(bom, it.child_recipe_id, memo, [...stack, recipeId]);
+    }
+  }
+  const v = batch / recipe.yield_units;
+  memo.set(recipeId, v);
+  return v;
+}
+
+/** Union récursive des allergènes INCO (niveau 1 vers niveaux 2, 3, 4). */
+export function recipeAllergens(bom: Bom, recipeId: string, stack: string[] = []): string[] {
+  if (stack.includes(recipeId)) throw new BomError("Boucle de nomenclature");
+  const out = new Set<string>();
+  for (const it of bom.items.get(recipeId) ?? []) {
+    if (it.ingredient_id) bom.ingredients.get(it.ingredient_id)?.allergens.forEach((a) => out.add(a));
+    else if (it.child_recipe_id) recipeAllergens(bom, it.child_recipe_id, [...stack, recipeId]).forEach((a) => out.add(a));
+  }
+  return [...out].sort();
+}
+
+export type Requirements = { ingredients: Map<string, number>; recipes: Map<string, number> };
+
+/**
+ * Explose `qty` unités d'une recette jusqu'aux feuilles. Les recettes dont le type est dans `stopAt`
+ * sont comptées comme besoin (ex. PATON) au lieu d'être explosées. Quantités ingrédients NETTES de perte incluse.
+ */
+export function explode(bom: Bom, recipeId: string, qty: number, stopAt: RecipeKind[] = [], acc?: Requirements, stack: string[] = []): Requirements {
+  const res = acc ?? { ingredients: new Map(), recipes: new Map() };
+  if (stack.includes(recipeId)) throw new BomError("Boucle de nomenclature");
+  const recipe = bom.recipes.get(recipeId);
+  if (!recipe) throw new BomError(`Recette inconnue : ${recipeId}`);
+  const factor = qty / recipe.yield_units;
+  for (const it of bom.items.get(recipeId) ?? []) {
+    const q = Number(it.quantity) * factor;
+    if (it.ingredient_id) {
+      const ing = bom.ingredients.get(it.ingredient_id);
+      const gross = q * (1 + (ing?.loss_pct ?? 0) / 100);
+      res.ingredients.set(it.ingredient_id, (res.ingredients.get(it.ingredient_id) ?? 0) + gross);
+    } else if (it.child_recipe_id) {
+      const child = bom.recipes.get(it.child_recipe_id);
+      if (child && stopAt.includes(child.kind)) res.recipes.set(child.id, (res.recipes.get(child.id) ?? 0) + q);
+      else explode(bom, it.child_recipe_id, q, stopAt, res, [...stack, recipeId]);
+    }
+  }
+  return res;
+}
+
+/** Composants directs d'un coffret / pack (sous-recettes uniquement) : pour la décomposition au POS. */
+export function directChildren(bom: Bom, recipeId: string): { recipeId: string; qty: number }[] {
+  const r = bom.recipes.get(recipeId);
+  const y = r?.yield_units ?? 1;
+  return (bom.items.get(recipeId) ?? []).filter((i) => i.child_recipe_id).map((i) => ({ recipeId: i.child_recipe_id as string, qty: Number(i.quantity) / y }));
+}
+
+/** Nombre de produits finis (cookies) contenus dans une unité de recette. */
+export function finishedUnitsIn(bom: Bom, recipeId: string): number {
+  const r = bom.recipes.get(recipeId);
+  if (!r) return 0;
+  if (r.kind === "PRODUIT_FINI") return 1;
+  if (r.kind === "PATON") return 0;
+  return Array.from(explode(bom, recipeId, 1, ["PRODUIT_FINI", "PATON"]).recipes.entries()).reduce((s, [id, q]) => s + (bom.recipes.get(id)?.kind === "PRODUIT_FINI" ? q : 0), 0);
+}

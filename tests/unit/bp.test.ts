@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { runBusinessPlan, volumeAt, loanSchedule, corporateTax, monthIndex, normalizeSettings, bpToMarkdown, type BpInput, type BpAssumption } from "@/lib/engine";
+
+const base: BpAssumption = { lever: "COMPTOIR", label: "Comptoir", start_month: 1, volume_start: 50, volume_target: 150, ramp_months: 10, monthly_factor: 20, unit_price_ht: 3, cogs_ratio: 0.25, units_per_sale: 1, vat_rate: 5.5, payment_delay_days: 0 };
+
+function input(over: Partial<BpInput> = {}): BpInput {
+  return {
+    start_date: "2027-09-01", horizon_months: 36,
+    settings: normalizeSettings({ seasonality: Array(12).fill(1), opening_cash: 10000, supplier_payment_days: 0 }),
+    assumptions: [base],
+    expenses: [{ category: "LOYER", label: "Loyer", monthly_amount_ht: 1500, vat_rate: 20, social_charges_pct: 0, start_month: 1, end_month: null, annual_growth_pct: 0 },
+      { category: "REMUNERATION_GERANT", label: "Gérants", monthly_amount_ht: 2000, vat_rate: 0, social_charges_pct: 45, start_month: 1, end_month: null, annual_growth_pct: 0 }],
+    loans: [{ kind: "APPORT", label: "Apport", amount: 20000, annual_rate_pct: 0, duration_months: 0, deferral_months: 0, start_month: 1 },
+      { kind: "EMPRUNT_BANCAIRE", label: "Banque", amount: 60000, annual_rate_pct: 4, duration_months: 60, deferral_months: 6, start_month: 1 }],
+    equipments: [{ name: "Four", type: "FOUR", status: "PROJET", capex_ht: 24000, financing: "EMPRUNT", monthly_payment_ht: 0, amortization_months: 60, commissioning_date: "2027-09-01", trays_per_oven: 5, cookies_per_tray: 12, cycle_minutes: 15 }],
+    ...over,
+  };
+}
+
+describe("Business Plan", () => {
+  it("montée en charge linéaire et saisie manuelle prioritaire", () => {
+    expect(volumeAt(base, 1)).toBe(50);
+    expect(volumeAt(base, 6)).toBe(100);
+    expect(volumeAt(base, 11)).toBe(150);
+    expect(volumeAt(base, 30)).toBe(150);
+    expect(volumeAt({ ...base, start_month: 4 }, 3)).toBe(0);
+    expect(volumeAt({ ...base, monthly_override: [999] }, 1)).toBe(999);
+  });
+  it("échéancier : différé en intérêts seuls puis capital intégralement remboursé", () => {
+    const s = loanSchedule({ kind: "EMPRUNT_BANCAIRE", label: "", amount: 60000, annual_rate_pct: 4, duration_months: 60, deferral_months: 6, start_month: 1 }, 120);
+    expect(s).toHaveLength(60);
+    expect(s[0].principal).toBe(0);
+    expect(s[0].interest).toBeCloseTo(200, 6);
+    expect(s.reduce((a, b) => a + b.principal, 0)).toBeCloseTo(60000, 4);
+    expect(s[59].balance).toBeCloseTo(0, 4);
+  });
+  it("IS PME 15 % / 25 %", () => {
+    expect(corporateTax(-5)).toBe(0);
+    expect(corporateTax(40000)).toBe(6000);
+    expect(corporateTax(52500)).toBe(6375 + 2500);
+    expect(monthIndex("2027-09-01", "2028-01-15")).toBe(5);
+  });
+  it("CA, COGS, EBE, amortissements et trésorerie cohérents", () => {
+    const r = runBusinessPlan(input());
+    const m1 = r.months[0];
+    expect(m1.revenueTotal).toBeCloseTo(50 * 20 * 3, 6);
+    expect(m1.cogs).toBeCloseTo(750, 6);
+    expect(m1.personnel).toBeCloseTo(2900, 6);
+    expect(m1.depreciation).toBeCloseTo(400, 6);
+    expect(m1.ebe).toBeCloseTo(3000 - 750 - 1500 - 2900, 6);
+    const y1 = r.years[0];
+    expect(y1.ca).toBeCloseTo(r.months.slice(0, 12).reduce((a, b) => a + b.revenueTotal, 0), 6);
+    expect(y1.financing.capex).toBe(24000);
+    expect(y1.financing.apports).toBe(20000);
+    // Trésorerie : solde final = ouverture + Σ (encaissements + fonds − décaissements)
+    const flows = r.months.reduce((a, b) => a + b.receipts + b.loanIn - b.disbursements, 0);
+    expect(r.months[35].cashEnd).toBeCloseTo(10000 + flows, 4);
+    expect(r.treasury.lowest).not.toBeNull();
+  });
+  it("TVA trimestrielle versée le mois suivant le trimestre", () => {
+    const r = runBusinessPlan(input({ settings: normalizeSettings({ seasonality: Array(12).fill(1), vat_period: "TRIMESTRIEL" }), equipments: [], expenses: [] }));
+    expect(r.months[0].vatPaid).toBe(0);
+    expect(r.months[3].vatPaid).toBeGreaterThan(0);
+  });
+  it("saisonnalité (août fermé) et saturation physique", () => {
+    const r = runBusinessPlan(input({ settings: normalizeSettings({ production_minutes_per_day: 30 }), assumptions: [{ ...base, volume_start: 200, volume_target: 200 }] }));
+    const aug = r.months.find((m) => m.label.startsWith("août"));
+    expect(aug?.revenueTotal).toBe(0);
+    expect(r.capacity.monthly).toBe(120 * 22);
+    expect(r.capacity.saturatedMonths.length).toBeGreaterThan(0);
+  });
+  it("point mort par levier et export Markdown", () => {
+    const i = input();
+    const r = runBusinessPlan(i);
+    expect(r.breakEven?.caBreakEven).toBeGreaterThan(0);
+    const c = r.breakEven?.byLever.find((b) => b.lever === "COMPTOIR");
+    // marge/unité de volume = 3 × 0,75 × 20 = 45 €/mois
+    expect(c?.volume).toBeCloseTo(r.breakEven!.fixedAnnual / 12 / 45, 6);
+    const md = bpToMarkdown("Réaliste", i, r);
+    expect(md).toContain("## Plan de financement");
+    expect(md).toContain("## Point mort");
+  });
+  it("leasing : loyer en charge, pas d'investissement", () => {
+    const r = runBusinessPlan(input({ equipments: [{ name: "Distributeur", type: "DISTRIBUTEUR", status: "PROJET", capex_ht: 8000, financing: "LEASING", monthly_payment_ht: 250, amortization_months: 48, commissioning_date: "2027-11-01" }] }));
+    expect(r.months[1].leasing).toBe(0);
+    expect(r.months[2].leasing).toBe(250);
+    expect(r.years[0].financing.capex).toBe(0);
+  });
+});
