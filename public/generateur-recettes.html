@@ -479,13 +479,14 @@
   <div class="modal-card">
     <h3>Créer dans le référentiel</h3>
     <div class="field"><label for="ci-name">Nom</label><input type="text" id="ci-name" /></div>
-    <div class="field"><label for="ci-kind">Type</label>
-      <select id="ci-kind"><option value="INGREDIENT">Ingrédient</option><option value="EMBALLAGE">Emballage</option></select>
+    <div class="field"><label for="ci-price">Prix € HT</label>
+      <div style="display:flex;gap:0.5rem;align-items:center">
+        <input type="number" id="ci-price" step="0.01" min="0" placeholder="Inconnu" style="flex:1" />
+        <span>/</span>
+        <select id="ci-unit" style="flex:0 0 auto"><option value="KG">kg</option><option value="L">L</option><option value="PIECE">pièce</option></select>
+      </div>
     </div>
-    <div class="field"><label for="ci-unit">Unité d'achat</label>
-      <select id="ci-unit"><option value="KG">kg</option><option value="L">L</option><option value="PIECE">pièce</option></select>
-    </div>
-    <p class="text-sm">Aucun prix n'est saisi ici : l'ingrédient est créé « à compléter » (prix à renseigner dans le référentiel) et tout coût qui en dépend s'affichera comme non fiable d'ici là.</p>
+    <p class="text-sm">Prix inconnu : laissez le champ vide — l'ingrédient sera créé avec le badge <strong>FICTIF</strong> (exclu des calculs de coût jusqu'à ce que le prix soit renseigné dans le référentiel).</p>
     <div class="actions-bar" style="margin-top:0;padding-top:0;border-top:none">
       <button class="btn btn-success" onclick="confirmCreateIngredient()">Créer</button>
       <button class="btn btn-secondary" onclick="closeCreateIngredient()">Annuler</button>
@@ -1036,7 +1037,7 @@ function openCreateIngredient(id) {
   pendingCreateRow = id;
   const typed = (rows[id]?.freetextName || '').trim();
   document.getElementById('ci-name').value = typed;
-  document.getElementById('ci-kind').value = 'INGREDIENT';
+  document.getElementById('ci-price').value = '';
   document.getElementById('ci-unit').value = 'KG';
   document.getElementById('create-ing-overlay').style.display = 'flex';
 }
@@ -1047,11 +1048,13 @@ function closeCreateIngredient() {
 async function confirmCreateIngredient() {
   const name = document.getElementById('ci-name').value.trim();
   if (!name) { toast('Indiquez un nom.', 'err'); return; }
-  const kind = document.getElementById('ci-kind').value;
   const purchase_unit = document.getElementById('ci-unit').value;
+  const priceRaw = document.getElementById('ci-price').value.trim().replace(',', '.');
+  const hasPrice = priceRaw !== '' && !isNaN(parseFloat(priceRaw)) && parseFloat(priceRaw) > 0;
+  const unit_cost_ht = hasPrice ? parseFloat(priceRaw) : 0;
   try {
     const { data, error } = await sb.from('ingredients')
-      .insert({ name, kind, purchase_unit, unit_cost_ht: 0, needs_completion: true, updated_by: currentProfileId })
+      .insert({ name, kind: 'INGREDIENT', purchase_unit, unit_cost_ht, is_fictitious: !hasPrice, updated_by: currentProfileId })
       .select('*').single();
     if (error) throw error;
     ING.push(data);
@@ -1059,7 +1062,7 @@ async function confirmCreateIngredient() {
     const row = pendingCreateRow;
     closeCreateIngredient();
     if (row != null) selectRef(row, 'ingredient', data.id);
-    toast('✅ Ingrédient créé — à compléter (prix) dans le référentiel.', 'ok');
+    toast(hasPrice ? '✅ Ingrédient créé.' : '✅ Ingrédient créé — marqué FICTIF (prix à renseigner).', 'ok');
   } catch (e) {
     console.error(e);
     toast('❌ ' + messageErreur(e), 'err');
