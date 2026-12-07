@@ -12,3 +12,5 @@ export * from "./units";
 export * from "./reliability";
 export * from "./match";
 export * from "./taxonomy";
+export * from "./levels";
+export * from "./losses";

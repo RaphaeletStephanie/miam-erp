@@ -41,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   if (!bp) return <Empty>Aucun scénario.</Empty>;
   const { scenario: s, scenarios, input, assumptions, raw, cat, warnings, channelAvg } = bp;
   const st = input.settings;
-  const sellable = cat.recipes.filter((r) => r.kind !== "PATON" && r.kind !== "KIT_ATELIER");
+  const sellable = cat.recipes.filter((r) => r.kind !== "PATON" && r.kind !== "COMPOSANT" && r.kind !== "KIT_ATELIER");
   const hid = <input type="hidden" name="scenario_id" value={s.id} />;
   return (
     <>

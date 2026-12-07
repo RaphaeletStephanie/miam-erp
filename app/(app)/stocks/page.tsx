@@ -1,22 +1,25 @@
 import { getCtx } from "@/lib/session";
 import { loadCatalog, loadStock } from "@/lib/data/catalog";
-import { eur, label, nb, qtyUnit, dateTime, date } from "@/lib/format";
+import { eur, label, nb, qtyUnit, dateTime, date, shiftDays } from "@/lib/format";
 import { PageHeader, Flash, Card, F, Options, Empty, Badge, inputCls, btnCls, btnGhost, th, td, tdNum, spGet, type SP } from "@/components/ui/kit";
 import { receive, transfer, inventory } from "./actions";
+import { lossSummary, levelOf, PRODUCTION_LEVELS } from "@/lib/engine";
 import { StockTabs } from "./tabs";
 
-const ZONES: [string, string][] = ["RESERVE_SECHE", "FROID_CRU", "VITRINE", "PREPARATION_ABONNEMENTS", "REASSORT_DISTRIBUTEURS", "EXPEDITION_B2B", "DISTRIBUTEUR_AUTO", "CASIER_AUTONOME"].map((z) => [z, label(z)]);
+const ZONES: [string, string][] = ["RESERVE_SECHE", "FROID_CRU", "SURGELE", "VITRINE", "PREPARATION_ABONNEMENTS", "REASSORT_DISTRIBUTEURS", "EXPEDITION_B2B", "DISTRIBUTEUR_AUTO", "CASIER_AUTONOME"].map((z) => [z, label(z)]);
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const lot = spGet(sp, "lot");
   const { supabase, profiles } = await getCtx();
-  const [cat, stock, ptsR, mvR] = await Promise.all([
+  const since = shiftDays(-30).toISOString();
+  const [cat, stock, ptsR, mvR, mv30R] = await Promise.all([
     loadCatalog(supabase), loadStock(supabase),
     supabase.from("sales_points").select("id,name,type").in("type", ["DISTRIBUTEUR", "CASIER"]).order("name"),
     lot
       ? supabase.from("stock_movements").select("*").or(`lot_number.ilike.%${lot.replace(/[,()]/g, "")}%,batch_ref.ilike.%${lot.replace(/[,()]/g, "")}%`).order("created_at").limit(200)
       : supabase.from("stock_movements").select("*").order("created_at", { ascending: false }).limit(40),
+    supabase.from("stock_movements").select("ingredient_id,recipe_id,quantity,reason").gte("created_at", since).limit(10000),
   ]);
   const pts = ptsR.data ?? [];
   const ptName = new Map(pts.map((p) => [p.id, p.name]));
@@ -31,6 +34,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const byZone = ZONES.map(([z, l]) => ({ z, l, rows: stock.rows.filter((r) => r.zone === z) })).filter((x) => x.rows.length);
   const ingTotals = stock.sum((r) => r.ingredient_id != null);
   const lows = cat.ingredients.filter((i) => i.min_stock > 0 && (ingTotals.get(i.id) ?? 0) < i.min_stock);
+  const levelOfRow = (r: { ingredient_id: string | null; recipe_id: string | null }) => (r.ingredient_id ? "MP" : levelOf(cat.byId.get(r.recipe_id!)?.kind ?? ""));
+  const losses = lossSummary((mv30R.data ?? []).map((m) => ({ ...m, quantity: Number(m.quantity) })))
+    .filter((r) => r.losses > 0 || Math.abs(r.inventoryGap) > 1e-9 || r.consumed > 0)
+    .sort((a, b) => ["MP", "N1", "N2", "N3", "OFFRE"].indexOf(levelOfRow({ ingredient_id: a.ingredientId, recipe_id: a.recipeId })) - ["MP", "N1", "N2", "N3", "OFFRE"].indexOf(levelOfRow({ ingredient_id: b.ingredientId, recipe_id: b.recipeId })) || (b.lossRate ?? 0) - (a.lossRate ?? 0));
+  const fresh = stock.sum((r) => r.recipe_id != null && r.zone === "FROID_CRU");
+  const frozenS = stock.sum((r) => r.recipe_id != null && r.zone === "SURGELE");
+  const preps = cat.recipes.filter((r) => (r.kind === "PATON" || r.kind === "COMPOSANT") && ((fresh.get(r.id) ?? 0) !== 0 || (frozenS.get(r.id) ?? 0) !== 0));
   const finished = cat.recipes.filter((r) => r.kind !== "ABONNEMENT" && r.kind !== "KIT_ATELIER");
   return (
     <>
@@ -43,7 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <form action={receive} className="grid grid-cols-2 gap-2">
             <F label="Article" className="col-span-2"><select name="ingredient_id" required className={inputCls}><Options empty="—" items={cat.ingredients.map((i) => [i.id, `${i.name} (${i.purchase_unit === "PIECE" ? "pc" : i.purchase_unit === "L" ? "ml" : "g"})`])} /></select></F>
             <F label="Quantité (g / ml / pc)"><input name="qty" required inputMode="decimal" className={inputCls} /></F>
-            <F label="Zone"><select name="zone" className={inputCls}><Options items={[["RESERVE_SECHE", "Réserve sèche"], ["FROID_CRU", "Froid"]]} /></select></F>
+            <F label="Zone"><select name="zone" className={inputCls}><Options items={[["RESERVE_SECHE", "Réserve sèche"], ["FROID_CRU", "Froid"], ["SURGELE", "Surgelé"]]} /></select></F>
             <F label="N° lot"><input name="lot_number" className={inputCls} /></F>
             <F label="DLC / DDM"><input type="date" name="expiry_date" className={inputCls} /></F>
             <F label="T° réception (°C)"><input name="temperature_c" inputMode="decimal" className={inputCls} /></F>
@@ -87,6 +97,32 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           </div>
         )}
       </Card>
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <Card title="Préparations N1 / N2 : frais et surgelé">
+          {preps.length === 0 ? <Empty>Aucun pâton ni préparation en stock.</Empty> : (
+            <table className="w-full">
+              <thead><tr><th className={th}>Niveau</th><th className={th}>Préparation</th><th className={th + " text-right"}>Frais</th><th className={th + " text-right"}>Surgelé</th><th className={th + " text-right"}>Valeur</th></tr></thead>
+              <tbody>{PRODUCTION_LEVELS.slice(0, 2).flatMap((l) => preps.filter((r) => r.kind === l.kind).map((r) => {
+                const a = fresh.get(r.id) ?? 0, b = frozenS.get(r.id) ?? 0;
+                return <tr key={r.id}><td className={td}>{l.short}</td><td className={td}>{r.name}</td><td className={tdNum}>{nb(a, 0)}</td><td className={tdNum}>{nb(b, 0)}</td><td className={tdNum}>{eur((a + b) * (r.cogs ?? 0))}</td></tr>;
+              }))}</tbody>
+            </table>
+          )}
+        </Card>
+        <Card title="Consommations, pertes et écarts (30 jours)">
+          {losses.length === 0 ? <Empty>Aucun mouvement sur 30 jours.</Empty> : (
+            <div className="max-h-96 overflow-auto"><table className="w-full">
+              <thead><tr><th className={th}>Niv.</th><th className={th}>Article</th><th className={th + " text-right"}>Consommé</th><th className={th + " text-right"}>Pertes</th><th className={th + " text-right"}>Taux</th><th className={th + " text-right"}>Écart inventaire</th></tr></thead>
+              <tbody>{losses.map((r) => {
+                const ref = { ingredient_id: r.ingredientId, recipe_id: r.recipeId };
+                return <tr key={r.key}><td className={td}>{levelOfRow(ref)}</td><td className={td}>{name(ref)}</td><td className={tdNum}>{fmtQ(ref, r.consumed)}</td><td className={tdNum}>{r.losses ? fmtQ(ref, r.losses) : ""}</td><td className={tdNum + ((r.lossRate ?? 0) > 0.05 ? " text-red-700" : "")}>{r.lossRate ? `${(r.lossRate * 100).toFixed(1)} %` : ""}</td><td className={tdNum + (r.inventoryGap < 0 ? " text-red-700" : "")}>{Math.abs(r.inventoryGap) > 1e-9 ? fmtQ(ref, r.inventoryGap) : ""}</td></tr>;
+              })}</tbody>
+            </table></div>
+          )}
+          <p className="mt-2 text-xs text-brun-clair">Pertes = cuisson + fabrication + invendus jetés. Écart inventaire négatif = consommation réelle supérieure à la théorique.</p>
+        </Card>
+      </div>
 
       <Card title={lot ? `Traçabilité ascendante / descendante : « ${lot} »` : "Derniers mouvements"} actions={<form className="flex gap-1"><input name="lot" defaultValue={lot ?? ""} placeholder="N° lot / fournée" className={inputCls + " w-44"} /><button className={btnGhost}>Tracer</button></form>}>
         {(mvR.data ?? []).length === 0 ? <Empty>Aucun mouvement.</Empty> : (

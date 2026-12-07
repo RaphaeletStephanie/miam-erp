@@ -39,6 +39,7 @@ export async function buildPlan(supabase: Sb, day: string) {
   }
   const finishedStock = stock.sum((r) => r.recipe_id != null && (FINISHED_ZONES as readonly string[]).includes(r.zone as string));
   const coldDough = stock.sum((r) => r.recipe_id != null && r.zone === "FROID_CRU");
+  const frozen = stock.sum((r) => r.recipe_id != null && r.zone === "SURGELE");
   const eqs = eqR.data ?? [];
   const kneader = eqs.filter((e) => e.type === "PETRIN" && e.capacity_kg).reduce((a, e) => a + (e.capacity_kg ?? 0), 0) || null;
   const oven = eqs.find((e) => e.type === "FOUR" && e.trays_per_oven && e.cookies_per_tray);
@@ -48,6 +49,6 @@ export async function buildPlan(supabase: Sb, day: string) {
     cookiesPerTray: oven?.cookies_per_tray ?? null,
     traysPerOven: ovens.reduce((a, e) => a + (e.trays_per_oven ?? 0), 0) || null,
     cycleMinutes: oven?.cycle_minutes ?? null,
-  });
+  }, frozen);
   return { cat, stock, plan, demands, machineNeeds, sessions: sessR.data ?? [], orders: ordersR.data ?? [], subs: subsR.data ?? [] };
 }

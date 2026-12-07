@@ -4,7 +4,7 @@ import { getCtx } from "@/lib/session";
 import { act, check, reqStr, reqNum, num, int, str, list, UserError } from "@/lib/forms";
 import { loadCatalog, loadStock } from "@/lib/data/catalog";
 import { saleMovements, finishedOf } from "@/lib/data/sales";
-import { resellerPriceHt, vatRateFor, workshopCapacity } from "@/lib/engine";
+import { resellerPriceHt, vatRateFor, workshopCapacity, isIntermediate } from "@/lib/engine";
 import type { Database } from "@/types/database";
 type E = Database["public"]["Enums"];
 type Item = Database["public"]["Tables"]["order_items"]["Insert"];
@@ -310,9 +310,9 @@ export async function setSessionStatus(f: FormData) {
       if (w?.kit_recipe_id && seats) {
         const cat = await loadCatalog(supabase);
         const { explode } = await import("@/lib/engine");
-        const ex = explode(cat.bom, w.kit_recipe_id, seats, ["PATON", "PRODUIT_FINI"]);
+        const ex = explode(cat.bom, w.kit_recipe_id, seats, ["PATON", "COMPOSANT", "PRODUIT_FINI"]);
         const mv: Mv[] = [];
-        for (const [rid, q] of ex.recipes) mv.push({ recipe_id: rid, zone: cat.byId.get(rid)?.kind === "PATON" ? "FROID_CRU" : "VITRINE", quantity: -q, reason: "CONSOMMATION", created_by: active.id, notes: `Kits atelier ${w.name}` });
+        for (const [rid, q] of ex.recipes) mv.push({ recipe_id: rid, zone: isIntermediate(cat.byId.get(rid)?.kind) ? "FROID_CRU" : "VITRINE", quantity: -q, reason: "CONSOMMATION", created_by: active.id, notes: `Kits atelier ${w.name}` });
         for (const [iid, q] of ex.ingredients) mv.push({ ingredient_id: iid, zone: "RESERVE_SECHE", quantity: -q, reason: "CONSOMMATION", created_by: active.id, notes: `Kits atelier ${w.name}` });
         if (mv.length) check(await supabase.from("stock_movements").insert(mv), "Kits");
       }

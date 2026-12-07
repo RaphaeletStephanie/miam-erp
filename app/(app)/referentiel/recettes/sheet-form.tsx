@@ -22,7 +22,7 @@ const key = () => ++seq;
 const emptyIng = (): SheetIngredient => ({ qty: null, unit: "g", name: "", usage: "Pâte" });
 const v = (x: number | null | undefined) => (x == null ? "" : String(x));
 
-export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFields = true }: { action: (f: FormData) => Promise<void>; defaults?: SheetDefaults; submitLabel: string; showCakeFields?: boolean }) {
+export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFields = true, kindChoice }: { action: (f: FormData) => Promise<void>; defaults?: SheetDefaults; submitLabel: string; showCakeFields?: boolean; kindChoice?: { value: string; options: [string, string][] } }) {
   const [ings, setIngs] = useState(() => (defaults.sheet_ingredients?.length ? defaults.sheet_ingredients : [emptyIng()]).map((x) => ({ ...x, k: key() })));
   const [steps, setSteps] = useState(() => (defaults.steps?.length ? defaults.steps : [""]).map((t) => ({ t, k: key() })));
   const extraUtensils = (defaults.utensils ?? []).filter((u) => !(UTENSILS as readonly string[]).includes(u));
@@ -31,6 +31,7 @@ export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFi
     <form action={action} className="grid gap-4">
       {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
       <div className="grid gap-3 sm:grid-cols-2">
+        {kindChoice && <F label="Niveau / catégorie" className="sm:col-span-2"><select name="kind" defaultValue={kindChoice.value} className={inputCls}>{kindChoice.options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></F>}
         <F label="Nom de la recette"><input name="name" required defaultValue={defaults.name ?? ""} placeholder="Cookie tri choc" className={inputCls} /></F>
         <F label="Quantité programmée">
           <div className="flex gap-2">

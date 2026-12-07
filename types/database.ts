@@ -794,14 +794,17 @@ export type Database = {
           kind: Database["public"]["Enums"]["recipe_kind"]
           name: string
           notes: string | null
+          prep_category: string | null
           prep_min: number | null
           price_showcase_ht: number | null
           price_ttc: number | null
           price_vending_ttc: number | null
           price_wholesale_ht: number | null
+          process_loss_pct: number
           rest_min: number | null
           sheet_ingredients: NonNullable<Json>
           shelf_life_days: number | null
+          shelf_life_frozen_days: number | null
           steps: NonNullable<Json>
           tips: string | null
           unit_weight_g: number | null
@@ -811,6 +814,7 @@ export type Database = {
           vat_rate: number
           yield_label: string
           yield_units: number
+          yield_weight_g: number | null
         }
         ComputedFields: never
         Insert: {
@@ -833,14 +837,17 @@ export type Database = {
           kind: Database["public"]["Enums"]["recipe_kind"]
           name: string
           notes?: string | null
+          prep_category?: string | null
           prep_min?: number | null
           price_showcase_ht?: number | null
           price_ttc?: number | null
           price_vending_ttc?: number | null
           price_wholesale_ht?: number | null
+          process_loss_pct?: number
           rest_min?: number | null
           sheet_ingredients?: NonNullable<Json>
           shelf_life_days?: number | null
+          shelf_life_frozen_days?: number | null
           steps?: NonNullable<Json>
           tips?: string | null
           unit_weight_g?: number | null
@@ -850,6 +857,7 @@ export type Database = {
           vat_rate?: number
           yield_label?: string
           yield_units?: number
+          yield_weight_g?: number | null
         }
         Update: {
           bake_loss_pct?: number
@@ -871,14 +879,17 @@ export type Database = {
           kind?: Database["public"]["Enums"]["recipe_kind"]
           name?: string
           notes?: string | null
+          prep_category?: string | null
           prep_min?: number | null
           price_showcase_ht?: number | null
           price_ttc?: number | null
           price_vending_ttc?: number | null
           price_wholesale_ht?: number | null
+          process_loss_pct?: number
           rest_min?: number | null
           sheet_ingredients?: NonNullable<Json>
           shelf_life_days?: number | null
+          shelf_life_frozen_days?: number | null
           steps?: NonNullable<Json>
           tips?: string | null
           unit_weight_g?: number | null
@@ -888,6 +899,7 @@ export type Database = {
           vat_rate?: number
           yield_label?: string
           yield_units?: number
+          yield_weight_g?: number | null
         }
         Relationships: [
           {
@@ -1417,12 +1429,15 @@ export type Database = {
         | "PRODUCTION_ENTREE"
         | "CONSOMMATION"
         | "PERTE_CUISSON"
+        | "PERTE_FABRICATION"
         | "VENTE"
         | "TRANSFERT"
         | "INVENTAIRE"
         | "INVENDU_RECYCLE"
         | "INVENDU_OFFERT"
         | "INVENDU_JETE"
+        | "CONGELATION"
+        | "DECONGELATION"
       order_status:
         | "BROUILLON"
         | "VALIDE"
@@ -1441,6 +1456,7 @@ export type Database = {
       purchase_unit: "KG" | "L" | "PIECE"
       recipe_kind:
         | "PATON"
+        | "COMPOSANT"
         | "PRODUIT_FINI"
         | "COFFRET"
         | "ABONNEMENT"
@@ -1473,6 +1489,7 @@ export type Database = {
       stock_zone:
         | "RESERVE_SECHE"
         | "FROID_CRU"
+        | "SURGELE"
         | "VITRINE"
         | "PREPARATION_ABONNEMENTS"
         | "REASSORT_DISTRIBUTEURS"
@@ -1657,12 +1674,15 @@ export const Constants = {
         "PRODUCTION_ENTREE",
         "CONSOMMATION",
         "PERTE_CUISSON",
+        "PERTE_FABRICATION",
         "VENTE",
         "TRANSFERT",
         "INVENTAIRE",
         "INVENDU_RECYCLE",
         "INVENDU_OFFERT",
         "INVENDU_JETE",
+        "CONGELATION",
+        "DECONGELATION",
       ],
       order_status: [
         "BROUILLON",
@@ -1684,6 +1704,7 @@ export const Constants = {
       purchase_unit: ["KG", "L", "PIECE"],
       recipe_kind: [
         "PATON",
+        "COMPOSANT",
         "PRODUIT_FINI",
         "COFFRET",
         "ABONNEMENT",
@@ -1720,6 +1741,7 @@ export const Constants = {
       stock_zone: [
         "RESERVE_SECHE",
         "FROID_CRU",
+        "SURGELE",
         "VITRINE",
         "PREPARATION_ABONNEMENTS",
         "REASSORT_DISTRIBUTEURS",

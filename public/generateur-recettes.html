@@ -530,10 +530,11 @@
           <textarea id="f-description" placeholder="Ex : Cookie chocolat noir, chocolat au lait et chocolat blanc"></textarea>
         </div>
         <div class="field">
-          <label for="f-kind">Type de recette</label>
-          <select id="f-kind">
-            <option value="PRODUIT_FINI">Produit fini</option>
-            <option value="PATON">Pâton (préparation intermédiaire)</option>
+          <label for="f-kind">Niveau de la recette</label>
+          <select id="f-kind" onchange="scheduleRecalc()">
+            <option value="PRODUIT_FINI">N3 · Produit fini</option>
+            <option value="COMPOSANT">N2 · Préparation / composant (cœur, topping, praliné…)</option>
+            <option value="PATON">N1 · Pâte / pâton</option>
           </select>
         </div>
         <div class="field">
@@ -852,7 +853,7 @@ const EQUIP_LABEL = { FOUR: 'Four', PETRIN: 'Pétrin', FROID: 'Froid', POSTE_ATE
 
 let DB_OK = false;
 let ING = [], ING_BY_ID = new Map();
-let RECIPES = [], REC_BY_ID = new Map(), PATONS = [];
+let RECIPES = [], REC_BY_ID = new Map(), SUBRECIPES = [];
 let ITEMS = [];
 let EQUIPMENTS = [];
 let equipSelected = new Map(); // equipment_id -> { note }
@@ -863,7 +864,7 @@ async function loadReferenceData() {
     if (!Engine) throw new Error('moteur indisponible');
     const [ingR, recR, itemsR, eqR] = await Promise.all([
       sb.from('ingredients').select('id,name,kind,purchase_unit,unit_cost_ht,loss_pct,allergens,is_fictitious,needs_completion,is_organic,is_local,supplier,unit_weight_g,density'),
-      sb.from('recipes').select('id,name,kind,yield_units,unit_weight_g,is_fictitious'),
+      sb.from('recipes').select('id,name,kind,yield_units,unit_weight_g,yield_weight_g,process_loss_pct,is_fictitious'),
       sb.from('recipe_items').select('recipe_id,ingredient_id,child_recipe_id,quantity,unit'),
       sb.from('equipments').select('id,name,type').order('type').order('name'),
     ]);
@@ -875,7 +876,7 @@ async function loadReferenceData() {
     EQUIPMENTS = eqR.data || [];
     ING_BY_ID = new Map(ING.map(i => [i.id, i]));
     REC_BY_ID = new Map(RECIPES.map(r => [r.id, r]));
-    PATONS = RECIPES.filter(r => r.kind === 'PATON');
+    SUBRECIPES = RECIPES.filter(r => r.kind === 'PATON' || r.kind === 'COMPOSANT');
     DB_OK = true;
   } catch (e) {
     console.error('Référentiel injoignable :', e);
@@ -947,7 +948,7 @@ function renderRef(id) {
     const obj = r.type === 'ingredient' ? ING_BY_ID.get(r.refId) : REC_BY_ID.get(r.refId);
     const name = obj ? obj.name : '(introuvable)';
     const badges = [];
-    if (r.type === 'recipe') badges.push('<span class="chip">Pâton</span>');
+    if (r.type === 'recipe' && obj) badges.push(`<span class="chip">${obj.kind === 'PATON' ? 'N1 pâton' : 'N2 préparation'}</span>`);
     if (obj && obj.is_fictitious) badges.push('<span class="chip chip-fictif">FICTIF</span>');
     if (r.type === 'ingredient' && obj) {
       if (obj.needs_completion) badges.push('<span class="chip chip-warn">À COMPLÉTER</span>');
@@ -957,7 +958,7 @@ function renderRef(id) {
     el.innerHTML = `<div class="ref-chip"><span class="ref-name">${esc(name)}</span> ${badges.join(' ')} <button type="button" class="ref-change" onclick="clearRef(${id})">changer</button></div>`;
   } else {
     el.innerHTML = `
-      <input type="text" class="i2-search" placeholder="${DB_OK ? 'Rechercher un ingrédient ou un pâton…' : "Nom de l'ingrédient (à lier plus tard)"}" value="${esc(r.freetextName || '')}"
+      <input type="text" class="i2-search" placeholder="${DB_OK ? 'Rechercher un ingrédient, un pâton (N1) ou une préparation (N2)…' : "Nom de l'ingrédient (à lier plus tard)"}" value="${esc(r.freetextName || '')}"
         oninput="onRefSearch(${id}, this.value)" onfocus="onRefSearch(${id}, this.value)" onblur="setTimeout(function(){ closeDropdown(${id}); }, 150)" />
       <div class="dd" id="dd-${id}"></div>
     `;
@@ -985,7 +986,7 @@ function onRefSearch(id, query) {
   const createOpt = q && !cands.some(c => c.name.toLowerCase() === q.toLowerCase())
     ? `<div class="dd-item dd-create" onmousedown="event.preventDefault()" onclick="openCreateIngredient(${id})">+ Créer « ${esc(q)} » dans le référentiel</div>`
     : '';
-  dd.innerHTML = cands.map(c => `<div class="dd-item" onmousedown="event.preventDefault()" onclick="selectRef(${id}, '${c.type}', '${c.id}')">${esc(c.name)}${c.type === 'recipe' ? ' <span class="dd-tag">pâton</span>' : ''}${c.type === 'ingredient' && c.obj.is_fictitious ? ' <span class="dd-tag dd-tag-fictif">FICTIF</span>' : ''}</div>`).join('') + createOpt;
+  dd.innerHTML = cands.map(c => `<div class="dd-item" onmousedown="event.preventDefault()" onclick="selectRef(${id}, '${c.type}', '${c.id}')">${esc(c.name)}${c.type === 'recipe' ? ` <span class="dd-tag">${c.obj.kind === 'PATON' ? 'N1' : 'N2'}</span>` : ''}${c.type === 'ingredient' && c.obj.is_fictitious ? ' <span class="dd-tag dd-tag-fictif">FICTIF</span>' : ''}</div>`).join('') + createOpt;
 }
 
 function closeDropdown(id) {
@@ -998,7 +999,8 @@ function candidatesFor(query) {
   if (!q) return [];
   const editId = currentEditId();
   const ingM = ING.filter(i => i.name.toLowerCase().includes(q)).slice(0, 8).map(i => ({ type: 'ingredient', id: i.id, name: i.name, obj: i }));
-  const patM = PATONS.filter(r => r.id !== editId && r.name.toLowerCase().includes(q)).slice(0, 5).map(r => ({ type: 'recipe', id: r.id, name: r.name, obj: r }));
+  const kind = document.getElementById('f-kind')?.value || 'PRODUIT_FINI';
+  const patM = SUBRECIPES.filter(r => r.id !== editId && Engine.canContain(kind, r.kind) && r.name.toLowerCase().includes(q)).slice(0, 6).map(r => ({ type: 'recipe', id: r.id, name: r.name, obj: r }));
   return [...ingM, ...patM];
 }
 
@@ -1034,8 +1036,11 @@ function renderUnitOptions(id) {
     sel.innerHTML = units.map(u => `<option value="${u}" ${u === r.unit ? 'selected' : ''}>${u === 'piece' ? 'pièce' : u}</option>`).join('');
     sel.disabled = false;
   } else if (r.type === 'recipe') {
-    sel.innerHTML = '<option value="">unité(s)</option>';
-    sel.disabled = true;
+    const rec = REC_BY_ID.get(r.refId);
+    const units = rec && Engine ? Engine.compatibleChildUnits(rec) : ['piece'];
+    if (!r.unit || !units.includes(r.unit)) r.unit = 'piece';
+    sel.innerHTML = units.map(u => `<option value="${u}" ${u === r.unit ? 'selected' : ''}>${u === 'piece' ? 'unité(s)' : u}</option>`).join('');
+    sel.disabled = units.length < 2;
   } else {
     if (!r.unit) r.unit = 'g';
     sel.innerHTML = FREE_UNITS.map(u => `<option value="${u}" ${u === r.unit ? 'selected' : ''}>${u === 'piece' ? 'pièce' : u}</option>`).join('');
@@ -1160,17 +1165,28 @@ function scheduleRecalc() {
  *  avant calcul, recette en cours substituée à sa version enregistrée. */
 function buildDraftBom(recipeId, yieldUnits, extraItems) {
   const engineIngredients = ING.map(i => ({ id: i.id, name: i.name, purchase_unit: i.purchase_unit, unit_cost_ht: Number(i.unit_cost_ht), loss_pct: Number(i.loss_pct), allergens: i.allergens || [], kind: i.kind }));
-  const engineRecipes = RECIPES.filter(r => r.id !== recipeId).map(r => ({ id: r.id, name: r.name, kind: r.kind, yield_units: Number(r.yield_units) || 1, unit_weight_g: r.unit_weight_g }));
-  engineRecipes.push({ id: recipeId, name: '(brouillon)', kind: 'PRODUIT_FINI', yield_units: yieldUnits > 0 ? yieldUnits : 1 });
+  const engineRecipes = RECIPES.filter(r => r.id !== recipeId).map(r => ({ id: r.id, name: r.name, kind: r.kind, yield_units: Number(r.yield_units) || 1, unit_weight_g: r.unit_weight_g, yield_weight_g: r.yield_weight_g, process_loss_pct: Number(r.process_loss_pct) || 0 }));
+  const saved = REC_BY_ID.get(recipeId);
+  engineRecipes.push({ id: recipeId, name: '(brouillon)', kind: document.getElementById('f-kind')?.value || 'PRODUIT_FINI', yield_units: yieldUnits > 0 ? yieldUnits : 1, unit_weight_g: saved?.unit_weight_g, yield_weight_g: saved?.yield_weight_g, process_loss_pct: Number(saved?.process_loss_pct) || 0 });
   const baseItems = ITEMS.filter(x => x.recipe_id !== recipeId).map(x => {
     if (x.ingredient_id) {
       const ing = ING_BY_ID.get(x.ingredient_id);
       const conv = ing ? Engine.convertToEngineQuantity(Number(x.quantity), x.unit, ing) : { value: null };
       return { recipe_id: x.recipe_id, ingredient_id: x.ingredient_id, child_recipe_id: null, quantity: conv.value ?? 0 };
     }
-    return { recipe_id: x.recipe_id, ingredient_id: null, child_recipe_id: x.child_recipe_id, quantity: Number(x.quantity) };
+    const child = REC_BY_ID.get(x.child_recipe_id);
+    const conv = child ? Engine.convertChildQuantity(Number(x.quantity), x.unit, child) : { value: Number(x.quantity) };
+    return { recipe_id: x.recipe_id, ingredient_id: null, child_recipe_id: x.child_recipe_id, quantity: conv.value ?? 0 };
   });
   return Engine.buildBom(engineIngredients, engineRecipes, [...baseItems, ...extraItems]);
+}
+
+/** Quantité d'une ligne sous-recette convertie en unités (g / kg via le poids de la sous-recette). */
+function childUnits(r) {
+  const rec = REC_BY_ID.get(r.refId);
+  if (!rec) return r.qty;
+  const conv = Engine.convertChildQuantity(r.qty, r.unit === 'piece' ? null : r.unit, rec);
+  return conv.value;
 }
 
 function rowsToExtraItems(recipeId) {
@@ -1180,7 +1196,7 @@ function rowsToExtraItems(recipeId) {
       const conv = ing ? Engine.convertToEngineQuantity(r.qty, r.unit, ing) : { value: null };
       return { recipe_id: recipeId, ingredient_id: r.refId, child_recipe_id: null, quantity: conv.value ?? 0 };
     }
-    return { recipe_id: recipeId, ingredient_id: null, child_recipe_id: r.refId, quantity: r.qty };
+    return { recipe_id: recipeId, ingredient_id: null, child_recipe_id: r.refId, quantity: childUnits(r) ?? 0 };
   });
 }
 
@@ -1209,7 +1225,8 @@ function recalcAll() {
         : `<span class="warn-dot" title="${escAttr(rel.reasons.join(', '))}">⚠ coût non fiable</span>`;
     } else if (r.type === 'recipe') {
       let cost = null;
-      try { cost = r.qty * Engine.unitCogs(bom, r.refId); } catch { cost = null; }
+      const cq = childUnits(r);
+      try { cost = cq == null ? null : cq * Engine.unitCogs(bom, r.refId); } catch { cost = null; }
       const unreliable = cost == null || Engine.recipeUsesUnreliableIngredient(bom, r.refId, Engine.isIngredientPriceUnreliable);
       if (unreliable) anyUnreliable = true;
       if (cost != null) total += cost;
@@ -1321,6 +1338,10 @@ async function saveRecette() {
   if (sansQte) { toast('Quantité manquante pour une ligne.', 'err'); return; }
   const sansNom = lineRows.find(r => r.type === 'freetext' && !r.freetextName.trim());
   if (sansNom) { toast('Nom manquant pour une ligne « à lier ».', 'err'); return; }
+  if (Engine && DB_OK) {
+    const horsRegle = lineRows.filter(r => r.type === 'recipe').map(r => REC_BY_ID.get(r.refId)).filter(c => c && !Engine.canContain(recipe.kind, c.kind));
+    if (horsRegle.length) { toast(`Règle des niveaux : ${Engine.KIND_LABELS[recipe.kind]} ne peut pas contenir ${horsRegle.map(c => c.name).join(', ')}.`, 'err'); return; }
+  }
 
   const saveOverlay = document.getElementById('save-overlay');
   const btn         = document.getElementById('btn-save');
@@ -1354,7 +1375,7 @@ async function saveRecette() {
       ingredient_id: r.type === 'ingredient' ? r.refId : null,
       child_recipe_id: r.type === 'recipe' ? r.refId : null,
       quantity: r.qty,
-      unit: r.type === 'ingredient' ? r.unit : null,
+      unit: r.type === 'ingredient' ? r.unit : (r.unit === 'g' || r.unit === 'kg' ? r.unit : null),
     }));
     let d = await sb.from('recipe_items').delete().eq('recipe_id', recipeId);
     if (d.error) throw d.error;
@@ -1405,7 +1426,7 @@ async function loadRecettes() {
   const { data, error } = await sb
     .from('recipes')
     .select('id, name, kind, yield_units, yield_label, created_at, is_fictitious, sheet_ingredients')
-    .in('kind', ['PRODUIT_FINI', 'PATON'])
+    .in('kind', ['PRODUIT_FINI', 'COMPOSANT', 'PATON'])
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -1437,7 +1458,7 @@ async function loadRecettes() {
     card.className = 'recette-card';
     const date  = r.created_at ? new Date(r.created_at).toLocaleDateString('fr-FR') : '';
     const qte   = r.yield_units ? `${Number(r.yield_units)} ${r.yield_label || ''}` : '';
-    const meta  = [r.kind === 'PATON' ? 'Pâton' : 'Produit fini', qte, r.is_fictitious ? 'Fictive' : ''].filter(Boolean).join(' · ');
+    const meta  = [r.kind === 'PATON' ? 'N1 · Pâton' : r.kind === 'COMPOSANT' ? 'N2 · Préparation' : 'N3 · Produit fini', qte, r.is_fictitious ? 'Fictive' : ''].filter(Boolean).join(' · ');
     const needsReprise = DB_OK && Array.isArray(r.sheet_ingredients) && r.sheet_ingredients.length > 0 && !linkedIds.has(r.id);
     card.innerHTML = `
       <div class="name">${esc(r.name || '(sans nom)')}</div>
@@ -1473,7 +1494,7 @@ async function editRecette(id) {
   const set = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val ?? ''; };
   set('f-name',        r.name);
   set('f-description', r.description);
-  set('f-kind',        r.kind === 'PATON' ? 'PATON' : 'PRODUIT_FINI');
+  set('f-kind',        ['PATON', 'COMPOSANT'].includes(r.kind) ? r.kind : 'PRODUIT_FINI');
   set('f-cake-type',   r.cake_type);
   set('f-cake-format', r.cake_format);
   set('f-yield',       r.yield_units);
@@ -1502,7 +1523,7 @@ async function editRecette(id) {
   if (items.length) {
     items.forEach(x => {
       if (x.ingredient_id) addIngredientRow({ type: 'ingredient', refId: x.ingredient_id, qty: Number(x.quantity), unit: x.unit });
-      else if (x.child_recipe_id) addIngredientRow({ type: 'recipe', refId: x.child_recipe_id, qty: Number(x.quantity) });
+      else if (x.child_recipe_id) addIngredientRow({ type: 'recipe', refId: x.child_recipe_id, qty: Number(x.quantity), unit: x.unit || 'piece' });
     });
   } else {
     const sheet = Array.isArray(r.sheet_ingredients) ? r.sheet_ingredients : [];

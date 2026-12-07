@@ -1,10 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/session";
 import { act, check, str, reqStr, num, reqNum, int, bool, list, UserError } from "@/lib/forms";
 import type { Database } from "@/types/database";
 import { loadCatalog } from "@/lib/data/catalog";
-import { buildBom, unitCogs, ddmToDays, parseCakeType, parseCakeFormat, type DdmUnit } from "@/lib/engine";
+import { buildBom, unitCogs, ddmToDays, parseCakeType, parseCakeFormat, parsePrepCategory, canContain, convertChildQuantity, KIND_LABELS, NON_CLASSE, type DdmUnit } from "@/lib/engine";
 
 type E = Database["public"]["Enums"];
 
@@ -106,7 +107,9 @@ export async function createRecipeSheet(f: FormData) {
   let newId = "";
   try {
     const { supabase, active } = await getCtx();
-    const r = check(await supabase.from("recipes").insert({ ...sheetFields(f), kind: "PRODUIT_FINI", vat_rate: 5.5, updated_by: active.id }).select("id").single(), "Création");
+    const k = str(f, "kind") as E["recipe_kind"] | null;
+    const kind: E["recipe_kind"] = k && RECIPE_KINDS.includes(k) ? k : "PRODUIT_FINI";
+    const r = check(await supabase.from("recipes").insert({ ...sheetFields(f), kind, vat_rate: 5.5, updated_by: active.id }).select("id").single(), "Création");
     newId = r!.id;
   } catch (e) {
     await act("/referentiel/recettes", async () => { throw e; });
@@ -160,6 +163,9 @@ export async function deleteRecipe(f: FormData) {
   });
 }
 
+/** Unité d'une ligne de sous-recette : unité(s) (null), g ou kg. */
+const childUnit = (u: string | null) => (u === "g" || u === "kg" ? u : null);
+
 export async function addItem(f: FormData) {
   const recipe_id = reqStr(f, "recipe_id");
   await act(`/referentiel/recettes/${recipe_id}`, async () => {
@@ -168,13 +174,20 @@ export async function addItem(f: FormData) {
     const [type, id] = ref.split(":");
     const quantity = reqNum(f, "quantity", "Quantité");
     if (quantity <= 0) throw new UserError("Quantité > 0");
+    let unit: string | null = null;
     if (type === "R") {
       const cat = await loadCatalog(supabase, { withFictitious: true });
-      const sim = buildBom([...cat.bom.ingredients.values()], [...cat.bom.recipes.values()], [...cat.items.map((x) => ({ ...x })), { recipe_id, ingredient_id: null, child_recipe_id: id, quantity }]);
+      const parent = cat.byId.get(recipe_id), child = cat.byId.get(id);
+      if (!parent || !child) throw new UserError("Recette introuvable");
+      if (!canContain(parent.kind, child.kind)) throw new UserError(`Règle des niveaux : ${KIND_LABELS[parent.kind]} ne peut pas contenir ${KIND_LABELS[child.kind]}`);
+      unit = childUnit(str(f, "unit"));
+      const conv = convertChildQuantity(quantity, unit, child);
+      if (conv.value == null) throw new UserError(`« ${child.name} » : ${conv.reason}`);
+      const sim = buildBom([...cat.bom.ingredients.values()], [...cat.bom.recipes.values()], [...cat.items.map((x) => ({ ...x })), { recipe_id, ingredient_id: null, child_recipe_id: id, quantity: conv.value }]);
       unitCogs(sim, recipe_id); // lève une erreur si boucle
     }
     const { count } = await supabase.from("recipe_items").select("*", { count: "exact", head: true }).eq("recipe_id", recipe_id);
-    check(await supabase.from("recipe_items").insert({ recipe_id, quantity, position: count ?? 0, ingredient_id: type === "I" ? id : null, child_recipe_id: type === "R" ? id : null }), "Ajout");
+    check(await supabase.from("recipe_items").insert({ recipe_id, quantity, unit, position: count ?? 0, ingredient_id: type === "I" ? id : null, child_recipe_id: type === "R" ? id : null }), "Ajout");
     revalidatePath("/", "layout");
     return "Composant ajouté";
   });
@@ -184,7 +197,11 @@ export async function updateItem(f: FormData) {
   const recipe_id = reqStr(f, "recipe_id");
   await act(`/referentiel/recettes/${recipe_id}`, async () => {
     const { supabase } = await getCtx();
-    check(await supabase.from("recipe_items").update({ quantity: reqNum(f, "quantity") }).eq("id", reqStr(f, "id")), "Mise à jour");
+    const quantity = reqNum(f, "quantity", "Quantité");
+    if (quantity <= 0) throw new UserError("Quantité > 0");
+    const v: { quantity: number; unit?: string | null } = { quantity };
+    if (f.has("child_unit")) v.unit = childUnit(str(f, "child_unit"));
+    check(await supabase.from("recipe_items").update(v).eq("id", reqStr(f, "id")), "Mise à jour");
     revalidatePath("/", "layout");
     return "Quantité mise à jour";
   });
@@ -197,5 +214,143 @@ export async function removeItem(f: FormData) {
     check(await supabase.from("recipe_items").delete().eq("id", reqStr(f, "id")), "Suppression");
     revalidatePath("/", "layout");
     return "Composant retiré";
+  });
+}
+
+const RECIPE_KINDS: E["recipe_kind"][] = ["PATON", "COMPOSANT", "PRODUIT_FINI", "COFFRET", "ABONNEMENT", "KIT_ATELIER"];
+
+/** Retour vers la liste en conservant filtres / tri (paramètre `back`, chemin interne uniquement). */
+function backPath(f: FormData, fallback: string) {
+  const b = str(f, "back");
+  if (!b || !b.startsWith("/referentiel/recettes")) return fallback;
+  const u = new URL(b, "http://x");
+  for (const k of ["ok", "err", "blocked"]) u.searchParams.delete(k);
+  return u.pathname + (u.search || "");
+}
+
+/**
+ * Actions groupées sur une sélection de recettes : supprimer (les recettes utilisées ailleurs sont
+ * signalées et proposées à l'archivage), archiver, réactiver, marquer / retirer FICTIF, changer de
+ * niveau, changer type / format, dupliquer.
+ */
+export async function bulkRecipes(f: FormData) {
+  const ids = [...new Set(list(f, "ids"))];
+  const op = reqStr(f, "op", "Action");
+  const base = backPath(f, "/referentiel/recettes");
+  let blockedIds: string[] = [];
+  const done = async (): Promise<string> => {
+    if (!ids.length) throw new UserError("Aucune recette sélectionnée");
+    const { supabase, active } = await getCtx();
+    const n = ids.length;
+    switch (op) {
+      case "archive":
+      case "activate":
+        check(await supabase.from("recipes").update({ is_active: op === "activate", updated_by: active.id }).in("id", ids), "Mise à jour");
+        return `${n} recette(s) ${op === "activate" ? "réactivée(s)" : "archivée(s)"}`;
+      case "fictif_on":
+      case "fictif_off":
+        check(await supabase.from("recipes").update({ is_fictitious: op === "fictif_on", updated_by: active.id }).in("id", ids), "Mise à jour");
+        return `${n} recette(s) ${op === "fictif_on" ? "marquée(s) FICTIF" : "retirée(s) du statut FICTIF"} — calculs mis à jour`;
+      case "set_kind": {
+        const kind = reqStr(f, "kind", "Niveau") as E["recipe_kind"];
+        if (!RECIPE_KINDS.includes(kind)) throw new UserError("Niveau inconnu");
+        const { data } = await supabase.from("recipes").select("id, prep_category").in("id", ids);
+        for (const r of data ?? []) {
+          check(await supabase.from("recipes").update({ kind, prep_category: parsePrepCategory(kind, r.prep_category), updated_by: active.id }).eq("id", r.id), "Changement de niveau");
+        }
+        return `${n} recette(s) passée(s) en ${KIND_LABELS[kind]} — vérifiez les nomenclatures signalées ⚠`;
+      }
+      case "set_cake": {
+        const t = str(f, "cake_type"), fm = str(f, "cake_format");
+        const v: { cake_type?: string | null; cake_format?: string | null; updated_by: string } = { updated_by: active.id };
+        if (t) v.cake_type = t === NON_CLASSE ? null : parseCakeType(t);
+        if (fm) v.cake_format = fm === NON_CLASSE ? null : parseCakeFormat(fm);
+        if (!t && !fm) throw new UserError("Choisissez un type et/ou un format");
+        check(await supabase.from("recipes").update(v).in("id", ids), "Mise à jour");
+        return `Type / format appliqué à ${n} recette(s)`;
+      }
+      case "duplicate": {
+        const { data: recs } = await supabase.from("recipes").select("*").in("id", ids);
+        const { data: its } = await supabase.from("recipe_items").select("*").in("recipe_id", ids);
+        const { data: eqs } = await supabase.from("recipe_equipments").select("*").in("recipe_id", ids);
+        for (const r of recs ?? []) {
+          const { id: _id, created_at: _c, updated_at: _u, ...rest } = r;
+          void _id; void _c; void _u;
+          const copy = check(await supabase.from("recipes").insert({ ...rest, name: `${r.name} (copie)`, updated_by: active.id }).select("id").single(), "Duplication");
+          const lines = (its ?? []).filter((x) => x.recipe_id === r.id).map(({ id: _i, recipe_id: _r, ...x }) => { void _i; void _r; return { ...x, recipe_id: copy!.id }; });
+          if (lines.length) check(await supabase.from("recipe_items").insert(lines), "Duplication de la nomenclature");
+          const eq = (eqs ?? []).filter((x) => x.recipe_id === r.id).map((x) => ({ recipe_id: copy!.id, equipment_id: x.equipment_id, note: x.note }));
+          if (eq.length) check(await supabase.from("recipe_equipments").insert(eq), "Duplication des équipements");
+        }
+        return `${recs?.length ?? 0} recette(s) dupliquée(s) (suffixe « (copie) »)`;
+      }
+      case "delete": {
+        const { data: recs } = await supabase.from("recipes").select("id, name").in("id", ids);
+        const nameOf = new Map((recs ?? []).map((r) => [r.id, r.name]));
+        const { data: parents } = await supabase.from("recipe_items").select("recipe_id, child_recipe_id").in("child_recipe_id", ids);
+        const { data: allRecs } = await supabase.from("recipes").select("id, name").in("id", [...new Set((parents ?? []).map((p) => p.recipe_id))]);
+        const parentName = new Map((allRecs ?? []).map((r) => [r.id, r.name]));
+        const selected = new Set(ids);
+        const deleted = new Set<string>();
+        const blocked = new Map<string, string>();
+        // Parents d'abord : une sous-recette n'est supprimable qu'une fois tous ses parents (sélectionnés) supprimés.
+        let progress = true;
+        while (progress) {
+          progress = false;
+          for (const id of ids) {
+            if (deleted.has(id) || blocked.has(id)) continue;
+            const ps = (parents ?? []).filter((p) => p.child_recipe_id === id).map((p) => p.recipe_id);
+            const outside = ps.filter((p) => !selected.has(p));
+            const outsideBlockedParent = ps.filter((p) => selected.has(p) && blocked.has(p));
+            if (outside.length || outsideBlockedParent.length) {
+              blocked.set(id, `utilisée dans ${[...new Set([...outside, ...outsideBlockedParent])].map((p) => parentName.get(p) ?? nameOf.get(p) ?? "?").join(", ")}`);
+              progress = true;
+              continue;
+            }
+            if (ps.some((p) => !deleted.has(p))) continue;
+            const res = await supabase.from("recipes").delete().eq("id", id);
+            if (res.error) blocked.set(id, "liée à des mouvements de stock, ventes, abonnements ou ateliers");
+            else deleted.add(id);
+            progress = true;
+          }
+        }
+        for (const id of ids) if (!deleted.has(id) && !blocked.has(id)) blocked.set(id, "dépendances non résolues");
+        blockedIds = [...blocked.keys()];
+        const detail = [...blocked.entries()].map(([id, why]) => `« ${nameOf.get(id) ?? "?"} » (${why})`).join(" · ");
+        return `${deleted.size} supprimée(s)${blocked.size ? `, ${blocked.size} bloquée(s) : ${detail}` : ""}`;
+      }
+      default:
+        throw new UserError("Action inconnue");
+    }
+  };
+  let msg = "";
+  let err = "";
+  try { msg = await done(); } catch (e) { err = e instanceof Error ? e.message : String(e); }
+  revalidatePath("/", "layout");
+  const q = new URLSearchParams();
+  if (err) q.set("err", err); else q.set("ok", msg);
+  if (blockedIds.length) q.set("blocked", blockedIds.join(","));
+  redirect(`${base}${base.includes("?") ? "&" : "?"}${q.toString()}`);
+}
+
+/** Paramètres de production d'une recette : niveau, sous-catégorie, poids du lot, perte de fabrication, DDM surgelé. */
+export async function updateRecipeProduction(f: FormData) {
+  const id = reqStr(f, "id");
+  await act(`/referentiel/recettes/${id}`, async () => {
+    const { supabase, active } = await getCtx();
+    const kind = reqStr(f, "kind", "Niveau") as E["recipe_kind"];
+    if (!RECIPE_KINDS.includes(kind)) throw new UserError("Niveau inconnu");
+    const loss = num(f, "process_loss_pct") ?? 0;
+    if (loss < 0 || loss >= 100) throw new UserError("Perte de fabrication : 0 à 99 %");
+    const w = num(f, "yield_weight_g"), uw = num(f, "unit_weight_g");
+    if ((w != null && w <= 0) || (uw != null && uw <= 0)) throw new UserError("Poids > 0");
+    const frozen = int(f, "shelf_life_frozen_days");
+    if (frozen != null && frozen < 0) throw new UserError("DDM surgelé ≥ 0");
+    check(await supabase.from("recipes").update({
+      kind, prep_category: parsePrepCategory(kind, str(f, "prep_category")), yield_weight_g: w, unit_weight_g: uw,
+      process_loss_pct: loss, shelf_life_frozen_days: frozen, updated_by: active.id,
+    }).eq("id", id), "Mise à jour");
+    revalidatePath("/", "layout");
+    return "Paramètres de production enregistrés — coûts recalculés";
   });
 }

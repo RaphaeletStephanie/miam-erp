@@ -27,6 +27,6 @@ export function saleMovements(cat: Catalog, lines: { recipeId: string; qty: numb
 export function finishedOf(bom: Bom, recipeId: string, qty: number) {
   const direct = directChildren(bom, recipeId);
   if (direct.length && direct.every((d) => bom.recipes.get(d.recipeId)?.kind === "PRODUIT_FINI")) return direct.map((d) => ({ recipeId: d.recipeId, qty: d.qty * qty }));
-  const ex = explode(bom, recipeId, qty, ["PRODUIT_FINI", "PATON"]);
+  const ex = explode(bom, recipeId, qty, ["PRODUIT_FINI", "PATON", "COMPOSANT"]);
   return [...ex.recipes.entries()].filter(([id]) => bom.recipes.get(id)?.kind === "PRODUIT_FINI").map(([id, q]) => ({ recipeId: id, qty: q }));
 }

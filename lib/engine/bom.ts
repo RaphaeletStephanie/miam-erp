@@ -1,8 +1,9 @@
 /** Nomenclature multi-niveaux : COGS récursif, allergènes, explosion des besoins. Fonctions pures. */
+import { effectiveYield, levelOf, unitWeightOf, type Level } from "./levels";
 export type PurchaseUnit = "KG" | "L" | "PIECE";
-export type RecipeKind = "PATON" | "PRODUIT_FINI" | "COFFRET" | "ABONNEMENT" | "KIT_ATELIER";
+export type RecipeKind = "PATON" | "COMPOSANT" | "PRODUIT_FINI" | "COFFRET" | "ABONNEMENT" | "KIT_ATELIER";
 export type EngineIngredient = { id: string; name: string; purchase_unit: PurchaseUnit; unit_cost_ht: number; loss_pct: number; allergens: string[]; kind?: "INGREDIENT" | "EMBALLAGE" };
-export type EngineRecipe = { id: string; name: string; kind: RecipeKind; yield_units: number; unit_weight_g?: number | null };
+export type EngineRecipe = { id: string; name: string; kind: RecipeKind; yield_units: number; unit_weight_g?: number | null; yield_weight_g?: number | null; process_loss_pct?: number | null };
 export type EngineItem = { recipe_id: string; ingredient_id: string | null; child_recipe_id: string | null; quantity: number };
 
 export class BomError extends Error {}
@@ -22,7 +23,7 @@ export function buildBom(ingredients: EngineIngredient[], recipes: EngineRecipe[
   }
   return {
     ingredients: new Map(ingredients.map((i) => [i.id, { ...i, unit_cost_ht: Number(i.unit_cost_ht), loss_pct: Number(i.loss_pct) }])),
-    recipes: new Map(recipes.map((r) => [r.id, { ...r, yield_units: Number(r.yield_units) || 1 }])),
+    recipes: new Map(recipes.map((r) => [r.id, { ...r, yield_units: Number(r.yield_units) || 1, process_loss_pct: Number(r.process_loss_pct ?? 0) }])),
     items: byRecipe,
   };
 }
@@ -33,7 +34,7 @@ export function ingredientLineCost(ing: EngineIngredient, quantity: number): num
   return quantity * (1 + ing.loss_pct / 100) * perUnit;
 }
 
-/** COGS d'une unité de recette (coût du lot ÷ rendement). Emballages = lignes ingrédient de type EMBALLAGE. */
+/** COGS d'une unité de recette (coût du lot ÷ rendement réel, perte de fabrication déduite). Emballages = lignes ingrédient de type EMBALLAGE. */
 export function unitCogs(bom: Bom, recipeId: string, memo = new Map<string, number>(), stack: string[] = []): number {
   const cached = memo.get(recipeId);
   if (cached !== undefined) return cached;
@@ -50,7 +51,7 @@ export function unitCogs(bom: Bom, recipeId: string, memo = new Map<string, numb
       batch += Number(it.quantity) * unitCogs(bom, it.child_recipe_id, memo, [...stack, recipeId]);
     }
   }
-  const v = batch / recipe.yield_units;
+  const v = batch / effectiveYield(recipe);
   memo.set(recipeId, v);
   return v;
 }
@@ -77,7 +78,7 @@ export function explode(bom: Bom, recipeId: string, qty: number, stopAt: RecipeK
   if (stack.includes(recipeId)) throw new BomError("Boucle de nomenclature");
   const recipe = bom.recipes.get(recipeId);
   if (!recipe) throw new BomError(`Recette inconnue : ${recipeId}`);
-  const factor = qty / recipe.yield_units;
+  const factor = qty / effectiveYield(recipe);
   for (const it of bom.items.get(recipeId) ?? []) {
     const q = Number(it.quantity) * factor;
     if (it.ingredient_id) {
@@ -149,6 +150,31 @@ export function finishedUnitsIn(bom: Bom, recipeId: string): number {
   const r = bom.recipes.get(recipeId);
   if (!r) return 0;
   if (r.kind === "PRODUIT_FINI") return 1;
-  if (r.kind === "PATON") return 0;
-  return Array.from(explode(bom, recipeId, 1, ["PRODUIT_FINI", "PATON"]).recipes.entries()).reduce((s, [id, q]) => s + (bom.recipes.get(id)?.kind === "PRODUIT_FINI" ? q : 0), 0);
+  if (r.kind === "PATON" || r.kind === "COMPOSANT") return 0;
+  return Array.from(explode(bom, recipeId, 1, ["PRODUIT_FINI", "PATON", "COMPOSANT"]).recipes.entries()).reduce((s, [id, q]) => s + (bom.recipes.get(id)?.kind === "PRODUIT_FINI" ? q : 0), 0);
+}
+
+/** Décomposition du coût d'une unité de recette par niveau : MP directes, N1, N2, N3, offres. */
+export function costBreakdown(bom: Bom, recipeId: string): Record<Level, number> {
+  const out: Record<Level, number> = { MP: 0, N1: 0, N2: 0, N3: 0, OFFRE: 0 };
+  const r = bom.recipes.get(recipeId);
+  if (!r) throw new BomError(`Recette inconnue : ${recipeId}`);
+  const y = effectiveYield(r);
+  for (const it of bom.items.get(recipeId) ?? []) {
+    if (it.ingredient_id) {
+      const ing = bom.ingredients.get(it.ingredient_id);
+      if (ing) out.MP += ingredientLineCost(ing, Number(it.quantity)) / y;
+    } else if (it.child_recipe_id) {
+      const c = bom.recipes.get(it.child_recipe_id);
+      if (c) out[levelOf(c.kind)] += (Number(it.quantity) * unitCogs(bom, c.id)) / y;
+    }
+  }
+  return out;
+}
+
+/** Coût au kg d'une recette (N1 / N2 surtout) ; null si le poids unitaire est inconnu. */
+export function costPerKg(bom: Bom, recipeId: string): number | null {
+  const r = bom.recipes.get(recipeId);
+  const w = r ? unitWeightOf(r) : null;
+  return w ? (unitCogs(bom, recipeId) / w) * 1000 : null;
 }
