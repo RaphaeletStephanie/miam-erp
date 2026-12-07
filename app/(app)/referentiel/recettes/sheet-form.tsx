@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { F, inputCls, btnCls, btnGhost, btnDanger } from "@/components/ui/kit";
+import { CAKE_TYPES, CAKE_FORMATS } from "@/lib/engine/taxonomy";
 
 export const UNITS = ["g", "mg", "kg", "mL", "cL", "L"] as const;
 export const USAGES = ["Pâte", "Garniture", "Décor", "Glaçage", "Nappage", "Insert", "Autre"] as const;
@@ -10,7 +11,7 @@ export const UTENSILS = ["Fouet", "Gants", "Saladier", "Spatule", "Plaque de cui
 
 export type SheetIngredient = { qty: number | null; unit: string; name: string; usage: string };
 export type SheetDefaults = {
-  id?: string; name?: string; description?: string | null; yield_units?: number; yield_label?: string;
+  id?: string; name?: string; description?: string | null; cake_type?: string | null; cake_format?: string | null; yield_units?: number; yield_label?: string;
   prep_min?: number | null; bake_min?: number | null; bake_temp_c?: number | null; rest_min?: number | null;
   sheet_ingredients?: SheetIngredient[]; steps?: string[]; tips?: string | null;
   ddm_value?: number | null; ddm_unit?: string | null; utensils?: string[];
@@ -21,7 +22,7 @@ const key = () => ++seq;
 const emptyIng = (): SheetIngredient => ({ qty: null, unit: "g", name: "", usage: "Pâte" });
 const v = (x: number | null | undefined) => (x == null ? "" : String(x));
 
-export function RecipeSheetForm({ action, defaults = {}, submitLabel }: { action: (f: FormData) => Promise<void>; defaults?: SheetDefaults; submitLabel: string }) {
+export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFields = true }: { action: (f: FormData) => Promise<void>; defaults?: SheetDefaults; submitLabel: string; showCakeFields?: boolean }) {
   const [ings, setIngs] = useState(() => (defaults.sheet_ingredients?.length ? defaults.sheet_ingredients : [emptyIng()]).map((x) => ({ ...x, k: key() })));
   const [steps, setSteps] = useState(() => (defaults.steps?.length ? defaults.steps : [""]).map((t) => ({ t, k: key() })));
   const extraUtensils = (defaults.utensils ?? []).filter((u) => !(UTENSILS as readonly string[]).includes(u));
@@ -37,6 +38,20 @@ export function RecipeSheetForm({ action, defaults = {}, submitLabel }: { action
             <select name="yield_label" defaultValue={defaults.yield_label ?? "cookies"} className={inputCls}>{YIELD_LABELS.map((u) => <option key={u} value={u}>{u}</option>)}</select>
           </div>
         </F>
+        {showCakeFields && <>
+        <F label="Type de gâteau">
+          <select name="cake_type" defaultValue={defaults.cake_type ?? ""} className={inputCls}>
+            <option value="">— Non classé —</option>
+            {CAKE_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </F>
+        <F label="Format">
+          <select name="cake_format" defaultValue={defaults.cake_format ?? ""} className={inputCls}>
+            <option value="">— Non classé —</option>
+            {CAKE_FORMATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </F>
+        </>}
         <F label="Description de la recette" className="sm:col-span-2"><textarea name="description" rows={2} defaultValue={defaults.description ?? ""} placeholder="Cookie chocolat noir, chocolat au lait et chocolat blanc" className={inputCls} /></F>
       </div>
 

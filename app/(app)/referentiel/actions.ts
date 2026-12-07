@@ -4,7 +4,7 @@ import { getCtx } from "@/lib/session";
 import { act, check, str, reqStr, num, reqNum, int, bool, list, UserError } from "@/lib/forms";
 import type { Database } from "@/types/database";
 import { loadCatalog } from "@/lib/data/catalog";
-import { buildBom, unitCogs, ddmToDays, type DdmUnit } from "@/lib/engine";
+import { buildBom, unitCogs, ddmToDays, parseCakeType, parseCakeFormat, type DdmUnit } from "@/lib/engine";
 
 type E = Database["public"]["Enums"];
 
@@ -84,6 +84,8 @@ function sheetFields(f: FormData) {
   return {
     name: reqStr(f, "name", "Nom de la recette"),
     description: str(f, "description"),
+    cake_type: parseCakeType(str(f, "cake_type")),
+    cake_format: parseCakeFormat(str(f, "cake_format")),
     yield_units,
     yield_label: str(f, "yield_label") ?? "cookies",
     prep_min: nonNeg("prep_min", "Temps de préparation"),

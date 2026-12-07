@@ -536,6 +536,14 @@
             <option value="PATON">Pâton (préparation intermédiaire)</option>
           </select>
         </div>
+        <div class="field">
+          <label for="f-cake-type">Type de gâteau</label>
+          <select id="f-cake-type"><option value="">— Non classé —</option><option value="COOKIE">Cookie</option><option value="SABLE">Sablé</option><option value="CAKE">Cake</option><option value="BROWNIE">Brownie</option><option value="BLONDIE">Blondie</option><option value="TUILE">Tuile</option><option value="CRACKERS">Crackers</option><option value="BROOKIE">Brookie</option><option value="BISCUIT">Biscuit</option><option value="MADELEINE">Madeleine</option></select>
+        </div>
+        <div class="field">
+          <label for="f-cake-format">Format</label>
+          <select id="f-cake-format"><option value="">— Non classé —</option><option value="MINI">Mini</option><option value="NORMAL">Normal</option><option value="XL">XL</option></select>
+        </div>
       </div>
 
       <div class="grid-4" style="margin-bottom:0.75rem">
@@ -1269,6 +1277,8 @@ function readFormBase() {
     recipe: {
       name:              v('f-name'),
       kind:              v('f-kind') || 'PRODUIT_FINI',
+      cake_type:         v('f-cake-type'),
+      cake_format:       v('f-cake-format'),
       description:       v('f-description'),
       yield_units:       n('f-yield'),
       yield_label:       v('f-yield-unit') || 'cookies',
@@ -1464,6 +1474,8 @@ async function editRecette(id) {
   set('f-name',        r.name);
   set('f-description', r.description);
   set('f-kind',        r.kind === 'PATON' ? 'PATON' : 'PRODUIT_FINI');
+  set('f-cake-type',   r.cake_type);
+  set('f-cake-format', r.cake_format);
   set('f-yield',       r.yield_units);
   set('f-yield-unit',  r.yield_label || '');
   set('f-prep',        r.prep_min);
@@ -1517,6 +1529,8 @@ function clearForm(addDefaultRows = true) {
   renderUstensiles();
   document.getElementById('f-shelf-unit').value = 'jours';
   document.getElementById('f-kind').value = 'PRODUIT_FINI';
+  document.getElementById('f-cake-type').value = '';
+  document.getElementById('f-cake-format').value = '';
   ['f-name','f-description','f-yield','f-prep','f-bake-min','f-bake-temp','f-rest','f-notes','f-shelf-days']
     .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   document.getElementById('f-yield-unit').value = '';

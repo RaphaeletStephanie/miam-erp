@@ -6,6 +6,7 @@ import { ingredientLineCost, unitCogs, finishedUnitsIn, htFromTtc, convertToEngi
 import { eur, pct, label, nb } from "@/lib/format";
 import { PageHeader, Flash, Card, Allergens, FeuBadge, F, Options, Kpi, Empty, inputCls, btnCls, btnDanger, btnGhost, th, td, tdNum, type SP } from "@/components/ui/kit";
 import { updateRecipe, deleteRecipe, addItem, updateItem, removeItem, updateRecipeSheet } from "../../actions";
+import { cakeTypeLabel, cakeFormatLabel } from "@/lib/engine";
 import { RecipeSheetForm, type SheetIngredient } from "../sheet-form";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
@@ -22,7 +23,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const cookies = r.cogs != null ? finishedUnitsIn(cat.bom, r.id) : 0;
   return (
     <>
-      <PageHeader title={r.name} subtitle={`${label(r.kind)} · TVA ${nb(r.vat_rate, 1)} %`}>
+      <PageHeader title={r.name} subtitle={`${label(r.kind)}${r.cake_type ? ` · ${cakeTypeLabel(r.cake_type)}` : ""}${r.cake_format ? ` · ${cakeFormatLabel(r.cake_format)}` : ""} · TVA ${nb(r.vat_rate, 1)} %`}>
         <Link href="/referentiel/recettes" className={btnGhost}>← Recettes</Link>
       </PageHeader>
       <Flash sp={sp} />
@@ -35,8 +36,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       </div>
 
       <Card title="Fiche recette" className="mb-4">
-        <RecipeSheetForm action={updateRecipeSheet} submitLabel="Enregistrer la fiche" defaults={{
-          id: r.id, name: r.name, description: r.description, yield_units: r.yield_units, yield_label: r.yield_label,
+        <RecipeSheetForm action={updateRecipeSheet} submitLabel="Enregistrer la fiche" showCakeFields={r.kind === "PRODUIT_FINI" || r.kind === "PATON"} defaults={{
+          id: r.id, name: r.name, description: r.description, cake_type: r.cake_type, cake_format: r.cake_format, yield_units: r.yield_units, yield_label: r.yield_label,
           prep_min: r.prep_min, bake_min: r.bake_min, bake_temp_c: r.bake_temp_c, rest_min: r.rest_min,
           sheet_ingredients: (Array.isArray(r.sheet_ingredients) ? r.sheet_ingredients : []) as SheetIngredient[],
           steps: (Array.isArray(r.steps) ? r.steps : []) as string[], tips: r.tips,

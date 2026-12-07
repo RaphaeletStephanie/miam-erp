@@ -778,6 +778,8 @@ export type Database = {
           bake_loss_pct: number
           bake_min: number | null
           bake_temp_c: number | null
+          cake_format: string | null
+          cake_type: string | null
           composition: NonNullable<Json>
           created_at: string
           daily_shop_forecast: number
@@ -815,6 +817,8 @@ export type Database = {
           bake_loss_pct?: number
           bake_min?: number | null
           bake_temp_c?: number | null
+          cake_format?: string | null
+          cake_type?: string | null
           composition?: NonNullable<Json>
           created_at?: string
           daily_shop_forecast?: number
@@ -851,6 +855,8 @@ export type Database = {
           bake_loss_pct?: number
           bake_min?: number | null
           bake_temp_c?: number | null
+          cake_format?: string | null
+          cake_type?: string | null
           composition?: NonNullable<Json>
           created_at?: string
           daily_shop_forecast?: number

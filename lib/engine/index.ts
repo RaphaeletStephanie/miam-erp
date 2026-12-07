@@ -11,3 +11,4 @@ export * from "./fictitious";
 export * from "./units";
 export * from "./reliability";
 export * from "./match";
+export * from "./taxonomy";
