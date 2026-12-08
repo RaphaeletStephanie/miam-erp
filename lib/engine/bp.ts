@@ -64,6 +64,11 @@ export function expenseAt(e: BpExpense, m: number): number {
   return e.monthly_amount_ht * Math.pow(1 + e.annual_growth_pct / 100, y);
 }
 
+/** Montant mensuel prévu pour l'année y (0 = année 1), indépendamment de la période d'activité de la charge : sert de valeur affichée/éditable par année. */
+export function expenseMonthlyForYear(e: BpExpense, y: number): number {
+  return expenseAt({ ...e, start_month: 1, end_month: null }, 12 * y + 1);
+}
+
 /** Volumes clés d'une hypothèse : départ, croisière, mois où la croisière est atteinte, volume moyen par année. */
 export function rampPreview(a: BpAssumption, horizon: number) {
   const years = Math.ceil(horizon / 12);

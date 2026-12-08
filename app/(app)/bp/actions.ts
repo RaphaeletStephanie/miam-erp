@@ -130,6 +130,23 @@ export async function saveExpense(f: FormData) {
   });
 }
 
+/** Saisie rapide dans le tableau : montant mensuel de chaque année (yearly_amounts), éventuellement dans tous les scénarios. */
+export async function saveExpenseYears(f: FormData) {
+  const sid = reqStr(f, "scenario_id");
+  await act(back(sid, f), async () => {
+    const { supabase } = await getCtx();
+    const id = reqStr(f, "id");
+    const ya = yearly(f);
+    const row = check(await supabase.from("bp_expenses").select("label, category").eq("id", id).eq("scenario_id", sid).single(), "Charge");
+    if (!row) throw new UserError("Charge introuvable");
+    check(await supabase.from("bp_expenses").update({ yearly_amounts: ya }).eq("id", id), "Charge");
+    if (f.get("all_scenarios") !== "on") { done(); return `Montants de « ${row.label} » enregistrés`; }
+    const res = check(await supabase.from("bp_expenses").update({ yearly_amounts: ya }).eq("label", row.label).eq("category", row.category).neq("scenario_id", sid).select("id"), "Charge");
+    done();
+    return `Montants de « ${row.label} » enregistrés dans ce scénario et ${res?.length ?? 0} autre${(res?.length ?? 0) > 1 ? "s" : ""}`;
+  });
+}
+
 export async function saveLoan(f: FormData) {
   const sid = reqStr(f, "scenario_id");
   await act(back(sid, f), async () => {

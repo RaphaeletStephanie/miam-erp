@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runBusinessPlan, expenseAt, volumeAt, loanSchedule, corporateTax, monthIndex, normalizeSettings, bpToMarkdown, type BpInput, type BpAssumption } from "@/lib/engine";
+import { runBusinessPlan, expenseAt, expenseMonthlyForYear, volumeAt, loanSchedule, corporateTax, monthIndex, normalizeSettings, bpToMarkdown, type BpInput, type BpAssumption } from "@/lib/engine";
 
 const base: BpAssumption = { lever: "COMPTOIR", label: "Comptoir", start_month: 1, volume_start: 50, volume_target: 150, ramp_months: 10, monthly_factor: 20, unit_price_ht: 3, cogs_ratio: 0.25, units_per_sale: 1, vat_rate: 5.5, payment_delay_days: 0 };
 
@@ -116,5 +116,17 @@ describe("Business Plan — détail dossier bancaire", () => {
     expect(bank.byYear[2].principal).toBeGreaterThan(0);
     expect(r.ratios[0].debtEnd).toBeCloseTo(bank.byYear[0].balanceEnd, 6);
     expect(r.lines.assets[0].byYear[0].depreciation).toBeCloseTo(24000 / 60 * 12, 6);
+  });
+});
+
+describe("expenseMonthlyForYear", () => {
+  const base = { category: "LOYER", label: "Loyer", monthly_amount_ht: 500, vat_rate: 0, social_charges_pct: 0, start_month: 7, end_month: 20, annual_growth_pct: 10 };
+  it("ignore la période et applique la hausse annuelle", () => {
+    expect(expenseMonthlyForYear(base, 0)).toBe(500);
+    expect(expenseMonthlyForYear(base, 2)).toBeCloseTo(605);
+  });
+  it("priorise les montants saisis par année, en reprenant la dernière valeur connue", () => {
+    expect(expenseMonthlyForYear({ ...base, yearly_amounts: [0, 800] }, 0)).toBe(0);
+    expect(expenseMonthlyForYear({ ...base, yearly_amounts: [0, 800] }, 2)).toBe(800);
   });
 });

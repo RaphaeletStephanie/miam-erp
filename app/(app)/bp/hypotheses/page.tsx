@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { getCtx } from "@/lib/session";
 import { loadBp } from "@/lib/data/bp";
-import { runBusinessPlan, LEVER_LABEL, PAYROLL, type Lever } from "@/lib/engine";
+import { runBusinessPlan, LEVER_LABEL, PAYROLL, expenseMonthlyForYear, type Lever } from "@/lib/engine";
 import { eur, pct, label, nb } from "@/lib/format";
 import { PageHeader, Flash, Card, Options, Empty, Tip, Badge, inputCls, btnCls, btnGhost, btnDanger, th, td, tdNum, spGet, type SP } from "@/components/ui/kit";
-import { saveScenario, duplicateScenario, activateScenario, deleteScenario, saveAssumption, saveExpense, saveLoan, deleteRow } from "../actions";
+import { saveScenario, duplicateScenario, activateScenario, deleteScenario, saveAssumption, saveExpense, saveExpenseYears, saveLoan, deleteRow } from "../actions";
 import { BpNav, FT, HELP, monthLabel, unitOf } from "../ui";
 import type { Tables } from "@/types/database";
 
@@ -79,6 +79,22 @@ function ExpenseForm({ x, ctx, years }: { x?: Tables<"bp_expenses">; ctx: Ctx; y
       </div>
     </form>
   );
+}
+
+/** Formulaire de saisie rapide d'une ligne (les champs « année » sont dans les cellules, reliés par l'attribut form). */
+function YearsSave({ ctx, id }: { ctx: Ctx; id: string }) {
+  return (
+    <form id={`yrs-${id}`} action={saveExpenseYears} className="flex flex-col items-start gap-1"><Hidden {...ctx} /><input type="hidden" name="id" value={id} />
+      <button className={btnCls + " px-2.5 py-1 text-xs"}>Enregistrer</button>
+      <label className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-brun-clair"><input type="checkbox" name="all_scenarios" className="h-3.5 w-3.5 accent-caramel" />3 scénarios</label>
+    </form>
+  );
+}
+function YearInput({ id, k, x }: { id: string; k: number; x: Tables<"bp_expenses"> }) {
+  const ya = Array.isArray(x.yearly_amounts) ? (x.yearly_amounts as (number | null)[]) : [];
+  const e = { ...x, monthly_amount_ht: Number(x.monthly_amount_ht), annual_growth_pct: Number(x.annual_growth_pct), social_charges_pct: Number(x.social_charges_pct), vat_rate: Number(x.vat_rate), yearly_amounts: ya };
+  const v = Math.round(expenseMonthlyForYear(e, k) * 100) / 100;
+  return <input form={`yrs-${id}`} name={`year_${k}`} inputMode="decimal" defaultValue={v} aria-label={`Montant mensuel année ${k + 1}`} className={inputCls + " w-24 text-right tabular-nums"} />;
 }
 
 function ExpenseDel({ ctx, id }: { ctx: Ctx; id: string }) {
@@ -193,16 +209,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         );
         return (
           <>
-            <Card title="Rémunérations et salaires" className="mb-4" actions={<Tip wide>Montants nets mensuels versés, puis coût total pour l&apos;entreprise (net + charges sociales). Pour changer la rémunération d&apos;une année, ouvrez « Modifier » et remplissez « Montant mensuel par année ».</Tip>}>
+            <Card title="Rémunérations et salaires" className="mb-4" actions={<Tip wide>Montants nets mensuels versés, puis coût total pour l&apos;entreprise (net + charges sociales). Tapez le net mensuel de chaque année directement dans le tableau puis « Enregistrer » (cochez « 3 scénarios » pour l&apos;appliquer partout). « Modifier » donne accès aux autres réglages (charges sociales, période…).</Tip>}>
               {pay.length === 0 ? <Empty>Aucune rémunération saisie.</Empty> : (
                 <div className="overflow-x-auto"><table className="w-full">
-                  <thead><tr><th className={th}>Personne</th>{r.years.map((y) => <th key={y.year} className={th + " text-right"}>Année {y.year}<div className="font-normal">net / mois · coût annuel</div></th>)}<th className={th}></th></tr></thead>
+                  <thead><tr><th className={th}>Personne</th>{r.years.map((y) => <th key={y.year} className={th + " text-right"}>Année {y.year}<div className="font-normal">net € / mois</div></th>)}<th className={th}></th></tr></thead>
                   <tbody>
                     {pay.map(({ l, x }) => (
                       <tr key={x.id}>
                         <td className={td}><div className="font-medium">{l.label}</div><div className="text-xs text-brun-clair">{label(l.category)} · charges {nb(l.social_charges_pct)} % du net{l.rationale ? ` · ${l.rationale}` : ""}</div>{editRow(x)}</td>
-                        {l.byYear.map((b, k) => <td key={k} className={tdNum}><div className={b.base ? "font-semibold" : "text-brun-clair"}>{eur(b.months ? b.base / b.months : 0, 0)}</div><div className="text-xs text-brun-clair">{eur(b.total, 0)} / an</div></td>)}
-                        <td className={td}><ExpenseDel ctx={ctx} id={x.id} /></td>
+                        {l.byYear.map((b, k) => <td key={k} className={tdNum}><YearInput id={x.id} k={k} x={x} /><div className="mt-1 text-xs text-brun-clair">coût {eur(b.total, 0)} / an</div></td>)}
+                        <td className={td}><div className="flex items-start gap-2"><YearsSave ctx={ctx} id={x.id} /><ExpenseDel ctx={ctx} id={x.id} /></div></td>
                       </tr>
                     ))}
                     <tr className="bg-creme/40 font-semibold"><td className={td}>Total charges de personnel</td>{r.years.map((y) => <td key={y.year} className={tdNum}>{eur(y.personnel, 0)}</td>)}<td className={td} /></tr>
@@ -213,17 +229,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             </Card>
             <Card title="Charges fixes (HT)" className="mb-4">
               <div className="overflow-x-auto"><table className="w-full">
-                <thead><tr><th className={th}>Charge</th><th className={th + " text-right"}>Par mois</th>{yh}<th className={th}></th></tr></thead>
+                <thead><tr><th className={th}>Charge</th>{r.years.map((y) => <th key={y.year} className={th + " text-right"}>Année {y.year}<div className="font-normal">€ HT / mois</div></th>)}<th className={th}></th></tr></thead>
                 <tbody>
                   {ext.map(({ l, x }) => (
                     <tr key={x.id}>
                       <td className={td}><div className="font-medium">{l.label}</div><div className="text-xs text-brun-clair">{label(l.category)}{x.annual_growth_pct ? ` · +${nb(x.annual_growth_pct)} %/an` : ""}{x.start_month > 1 || x.end_month ? ` · M${x.start_month}${x.end_month ? `→M${x.end_month}` : "+"}` : ""}{l.rationale ? ` · ${l.rationale}` : ""}</div>{editRow(x)}</td>
-                      <td className={tdNum}>{eur(x.monthly_amount_ht, 0)}</td>
-                      {l.byYear.map((b, k) => <td key={k} className={tdNum}>{eur(b.total, 0)}</td>)}
-                      <td className={td}><ExpenseDel ctx={ctx} id={x.id} /></td>
+                      {l.byYear.map((b, k) => <td key={k} className={tdNum}><YearInput id={x.id} k={k} x={x} /><div className="mt-1 text-xs text-brun-clair">{eur(b.total, 0)} / an</div></td>)}
+                      <td className={td}><div className="flex items-start gap-2"><YearsSave ctx={ctx} id={x.id} /><ExpenseDel ctx={ctx} id={x.id} /></div></td>
                     </tr>
                   ))}
-                  <tr className="bg-creme/40 font-semibold"><td className={td}>Total charges externes (hors leasing)</td><td className={td} />{r.years.map((y, i) => <td key={y.year} className={tdNum}>{eur(ext.reduce((t, z) => t + z.l.byYear[i].total, 0), 0)}</td>)}<td className={td} /></tr>
+                  <tr className="bg-creme/40 font-semibold"><td className={td}>Total charges externes (hors leasing) / an</td>{r.years.map((y, i) => <td key={y.year} className={tdNum}>{eur(ext.reduce((t, z) => t + z.l.byYear[i].total, 0), 0)}</td>)}<td className={td} /></tr>
                 </tbody>
               </table></div>
             </Card>
