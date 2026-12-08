@@ -393,6 +393,7 @@ export type Database = {
           allergens: string[]
           created_at: string
           density: number | null
+          family: string | null
           id: string
           is_fictitious: boolean
           is_local: boolean
@@ -417,6 +418,7 @@ export type Database = {
           allergens?: string[]
           created_at?: string
           density?: number | null
+          family?: string | null
           id?: string
           is_fictitious?: boolean
           is_local?: boolean
@@ -440,6 +442,7 @@ export type Database = {
           allergens?: string[]
           created_at?: string
           density?: number | null
+          family?: string | null
           id?: string
           is_fictitious?: boolean
           is_local?: boolean

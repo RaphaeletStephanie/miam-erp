@@ -3,13 +3,15 @@ import { Fragment, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { getCtx } from "@/lib/session";
 import { loadCatalog } from "@/lib/data/catalog";
-import { ingredientLineCost, unitCogs, finishedUnitsIn, convertToEngineQuantity, convertChildQuantity, costBreakdown, costPerKg, unitWeightOf, effectiveYield, canContain, allowedChildKinds, compatibleChildUnits, prepCategories, prepCategoryLabel, isIntermediate, sheetLines, rawBatchWeight, weightCheck, inclusionShares, productAlerts, isEstimatedSupplier, ingredientContributions, channelDefs, targetRatio, GAMMES, MATIERE_OBJECTIF_MOYEN, KIND_LABELS, type ProductAlert, type SheetLine, type LineUnit, type RecipeKind } from "@/lib/engine";
+import { ingredientLineCost, unitCogs, finishedUnitsIn, convertToEngineQuantity, convertChildQuantity, costBreakdown, costPerKg, unitWeightOf, effectiveYield, canContain, allowedChildKinds, compatibleChildUnits, prepCategories, prepCategoryLabel, isIntermediate, sheetLines, rawBatchWeight, weightCheck, inclusionShares, productAlerts, substitutesFor, costWithSwaps, organicShare, economyPlan, canBeSoldOrganic, BIO_MIN_SHARE, type IngredientMeta, isEstimatedSupplier, ingredientContributions, channelDefs, targetRatio, GAMMES, MATIERE_OBJECTIF_MOYEN, KIND_LABELS, type ProductAlert, type SheetLine, type LineUnit, type RecipeKind } from "@/lib/engine";
 import { eur, pct, label, nb } from "@/lib/format";
 import { Flash, Card, Allergens, MatiereBadge, Tip, F, Options, Empty, Badge, inputCls, btnCls, btnDanger, th, td, tdNum, type SP } from "@/components/ui/kit";
 import { deleteRecipe, forkSubRecipe, addItem, updateItem, removeItem, updateRecipeSheet, updateRecipeProduction, updateRecipeCommercial, addProductToOffer, updateProductInOffer, createOfferFromProduct } from "../../actions";
 import { cakeTypeLabel, cakeFormatLabel } from "@/lib/engine";
 import { RecipeSheetForm, type SheetIngredient } from "../sheet-form";
 import { PricingForm } from "./pricing-form";
+import { SwapMenu, type SwapOption } from "./swap-menu";
+import { applySwaps } from "../../actions";
 
 const OFFER_KINDS = ["COFFRET", "ABONNEMENT", "KIT_ATELIER"] as const;
 const isOffer = (k: string) => (OFFER_KINDS as readonly string[]).includes(k);
@@ -108,6 +110,28 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const contributions = r.cogs != null ? (() => { try { return ingredientContributions(cat.bom, id); } catch { return []; } })() : [];
   const leafIngs = contributions.map((c) => cat.ingById.get(c.id)).filter((i): i is NonNullable<typeof i> => !!i);
   const costChange = r.materialCostPrev && r.materialCost != null ? r.materialCost / r.materialCostPrev - 1 : null;
+  // Remplacements par famille, part bio, version économique.
+  const metaList: IngredientMeta[] = cat.ingredients.map((i) => ({ id: i.id, name: i.name, family: i.family, purchase_unit: i.purchase_unit, unit_cost_ht: Number(i.unit_cost_ht), is_organic: i.is_organic, is_fictitious: i.is_fictitious, kind: i.kind, unit_weight_g: i.unit_weight_g, density: i.density, supplier: i.supplier }));
+  const metaById = new Map(metaList.map((m) => [m.id, m]));
+  const usageCount = (rid: string) => new Set(cat.items.filter((y) => y.child_recipe_id === rid).map((y) => y.recipe_id)).size;
+  const back = `/referentiel/recettes/${id}`;
+  const priceHtRef = boutique?.priceHt ?? null;
+  const baseCost = r.cogs != null ? (() => { try { return costWithSwaps(cat.bom, id); } catch { return null; } })() : null;
+  const ratioNow = baseCost && priceHtRef ? baseCost.material / priceHtRef : null;
+  const swapOptions = (recipeId: string, ingId: string): SwapOption[] => {
+    const m = metaById.get(ingId);
+    if (!m || !baseCost) return [];
+    return substitutesFor(m, metaList).map((o) => {
+      try {
+        const c = costWithSwaps(cat.bom, id, [{ recipeId, fromId: ingId, toId: o.id }]);
+        return { ing: o, deltaPerUnit: c.cogs - baseCost.cogs, newRatio: priceHtRef ? c.material / priceHtRef : null };
+      } catch { return { ing: o, deltaPerUnit: NaN, newRatio: null }; }
+    });
+  };
+  const organic = r.cogs != null ? (() => { try { return organicShare(cat.bom, id, metaById); } catch { return null; } })() : null;
+  const ownChildren = items.filter((x) => x.child_recipe_id && usageCount(x.child_recipe_id) <= 1).map((x) => x.child_recipe_id!);
+  const sharedChildren = items.filter((x) => x.child_recipe_id && usageCount(x.child_recipe_id) > 1).map((x) => cat.byId.get(x.child_recipe_id!)?.name).filter(Boolean);
+  const economy = r.cogs != null && !isIntermediate(r.kind) ? (() => { try { return economyPlan(cat.bom, id, [id, ...ownChildren], metaList); } catch { return null; } })() : null;
   const alerts = productAlerts({
     channels: defs.map((d) => { const f = r.feux.find((x) => x.channel === d.key); return { label: d.label, ratio: f?.ratio ?? null, priceHt: f?.priceHt ?? 0, basis: d.basis, priceShown: Number(r[d.field] ?? 0) }; }).filter((c) => c.ratio != null),
     gamme: r.gammeKey ? { label: GAMMES[r.gammeKey].label, max: GAMMES[r.gammeKey].max } : null,
@@ -118,6 +142,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     fictitious: leafIngs.filter((i) => i.is_fictitious).map((i) => i.name),
     incomplete: leafIngs.filter((i) => i.needs_completion).map((i) => i.name),
     costChange, notes: r.notes, hasBom: items.length > 0, hasPrice: r.feux.length > 0, sellable: showPrices,
+    organic: organic ? { share: organic.share, unknown: organic.unknown } : null,
     gammePrice: r.kind === "PRODUIT_FINI" && r.gammeKey ? { label: GAMMES[r.gammeKey].label, priceTtc: GAMMES[r.gammeKey].priceTtc, channels: defs.filter((d) => d.gammePriced).map((d) => ({ label: d.label, ttc: r[d.field] != null ? Number(r[d.field]) : null })) } : null,
   });
   const target = targetRatio(r.gammeKey);
@@ -161,6 +186,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             {isOffer(r.kind) ? <Fig label="Cookies contenus" value={nb(cookies)} /> : <Fig label="Perte fabrication" value={`${nb(r.process_loss_pct, 1)} %`} />}
           </>}
           <Fig label="Poids / u." tip="Poids unitaire saisi, sinon poids du lot ÷ rendement, sinon poids cuit calculé depuis la nomenclature." value={shownWeight ? `${nb(shownWeight, 0)} g` : "—"} sub={r.ddm_value ? `DDM ${r.ddm_value} ${(r.ddm_unit ?? "JOURS").toLowerCase()}` : undefined} />
+          <Fig label="Part bio" tip={`Poids des ingrédients agricoles bio ÷ poids des ingrédients agricoles (hors sel, eau, poudres levantes, bicarbonate, emballages). Mention bio possible à partir de ${pct(BIO_MIN_SHARE, 0)} (règlement UE 2018/848), sous réserve de certification de l'atelier. Indicateur interne.`} value={organic?.share == null ? "—" : pct(organic.share, 0)} sub={organic?.share == null ? undefined : canBeSoldOrganic(organic.share) ? "mention bio possible" : "non vendable comme bio"} />
           <Fig label="Allergènes" tip="Propagés depuis tous les ingrédients et sous-recettes. Information interne : aucune allégation avant validation réglementaire." value={<span className="text-sm font-normal"><Allergens list={r.allergens} /></span>} />
         </div>
 
@@ -250,6 +276,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                           {ing?.is_fictitious && <> <Badge tone="red">FICTIF</Badge></>}
                           {ing?.needs_completion && <> <Badge tone="amber">à compléter</Badge></>}
                           {ing && isEstimatedSupplier(ing.supplier) && <> <Badge tone="amber">prix estimé</Badge></>}
+                          {ing && ing.kind !== "EMBALLAGE" && metaById.get(ing.id) && <SwapMenu itemId={x.id} current={metaById.get(ing.id)!} options={swapOptions(id, ing.id)} back={back} ratioNow={ratioNow} />}
                           {child?.is_fictitious && <> <Badge tone="red">FICTIF</Badge></>}
                         </td>
                         <td className={tdNum}>
@@ -278,7 +305,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                         const sCost = s.type === "ing" && sIng ? ingredientLineCost({ ...sIng, allergens: sIng.allergens }, s.qty) : null;
                         return (
                           <tr key={`${x.id}-${i}`} className="text-xs text-brun-clair">
-                            <td className={td + " pl-6 text-xs"}>↳ {s.name}{sIng && isEstimatedSupplier(sIng.supplier) ? " · prix estimé" : ""}{sIng?.is_fictitious ? " · FICTIF" : ""}</td>
+                            <td className={td + " pl-6 text-xs"}>↳ {s.name}{sIng && isEstimatedSupplier(sIng.supplier) ? " · prix estimé" : ""}{sIng?.is_fictitious ? " · FICTIF" : ""}{sIng && !sIng.is_organic ? " · non bio" : ""}
+                              {(() => { const subItem = child && sIng ? cat.items.find((y) => y.recipe_id === child.id && y.ingredient_id === sIng.id) : undefined; const m = sIng ? metaById.get(sIng.id) : undefined;
+                                return child && subItem && m && usageCount(child.id) <= 1 ? <SwapMenu itemId={subItem.id} current={m} options={swapOptions(child.id, m.id)} back={back} ratioNow={ratioNow} /> : null; })()}</td>
                             <td className={tdNum + " text-xs"}>{s.type === "ing" ? qtyTxt(s.qty, s.unit) : s.grams != null ? qtyTxt(s.grams, "g") : `${nb(s.units, 2)} u.`}</td>
                             <td className={tdNum + " text-xs"}>{s.type === "ing" ? qtyTxt(s.qty / effY, s.unit) : ""}</td>
                             <td className={tdNum + " text-xs"}>{sIng ? `${eur(sIng.unit_cost_ht, 2)} / ${PU_TXT[sIng.purchase_unit]}` : ""}</td>
@@ -332,6 +361,41 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <PricingForm action={updateRecipeCommercial} materialCost={r.materialCost} packagingCost={r.packagingCost} showChannels={showPrices} showComposition={isOffer(r.kind)} showGamme={r.kind === "PRODUIT_FINI" || r.kind === "COFFRET"}
           r={{ id: r.id, kind: r.kind, vat_rate: Number(r.vat_rate), price_ttc: r.price_ttc, price_vending_ttc: r.price_vending_ttc, price_showcase_ht: r.price_showcase_ht, price_wholesale_ht: r.price_wholesale_ht, gamme: r.gamme, daily_shop_forecast: r.daily_shop_forecast, is_active: r.is_active, notes: r.notes, composition: r.composition }} />
       </Card>
+
+      {economy && (
+        <Card title="Version économique" className="mb-4" actions={<Tip wide>Pour chaque ingrédient du produit et de ses sous-recettes propres, le moins cher de sa famille. Les économies s&apos;additionnent. Cochez puis « Appliquer » : les lignes sont remplacées (quantités conservées). Les prix « estimés » viennent de relevés web à confirmer par devis.</Tip>}>
+          {economy.lines.length === 0 ? <p className="text-sm text-brun-clair">Aucun ingrédient moins cher dans les familles concernées.{sharedChildren.length ? ` Sous-recette partagée non modifiable ici : ${sharedChildren.join(", ")} (« Dupliquer pour ce produit » pour l'inclure).` : ""}</p> : (
+            <form action={applySwaps}>
+              <input type="hidden" name="back" value={back} />
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead><tr><th className={th}></th><th className={th}>Actuel</th><th className={th}>Remplacé par</th><th className={th}>Dans</th><th className={th + " text-right"}>Économie / u.</th></tr></thead>
+                  <tbody>{economy.lines.map((l) => {
+                    const from = metaById.get(l.fromId), to = metaById.get(l.toId);
+                    const itemIds = cat.items.filter((y) => y.recipe_id === l.recipeId && y.ingredient_id === l.fromId).map((y) => y.id);
+                    return (
+                      <tr key={`${l.recipeId}-${l.fromId}`}>
+                        <td className={td}><input type="checkbox" name="swap" value={`${itemIds.join(",")}:${l.toId}`} defaultChecked aria-label={`Remplacer ${from?.name}`} /></td>
+                        <td className={td}>{from?.name} <span className="text-xs text-brun-clair">{eur(from?.unit_cost_ht, 2)}</span></td>
+                        <td className={td}>{to?.name} <span className="text-xs text-brun-clair">{eur(to?.unit_cost_ht, 2)}</span>{l.losesOrganic && <> <Badge>non bio</Badge></>}{to && isEstimatedSupplier(to.supplier) && <> <Badge tone="amber">estimé</Badge></>}</td>
+                        <td className={td + " text-xs"}>{l.recipeId === id ? "ce produit" : cat.byId.get(l.recipeId)?.name}</td>
+                        <td className={tdNum + " text-green-700"}>−{eur(l.savingPerUnit, 4)}</td>
+                      </tr>
+                    );
+                  })}</tbody>
+                  <tfoot><tr className="font-semibold text-brun">
+                    <td className={td} colSpan={4}>Tout appliqué : coût {eur(economy.before.cogs, 3)} → {eur(economy.after.cogs, 3)} / u.{priceHtRef ? ` · part matière ${pct(economy.before.material / priceHtRef)} → ${pct(economy.after.material / priceHtRef)}` : ""}</td>
+                    <td className={tdNum + " text-green-700"}>−{eur(economy.before.cogs - economy.after.cogs, 4)}</td>
+                  </tr></tfoot>
+                </table>
+              </div>
+              {sharedChildren.length > 0 && <p className="mt-1 text-xs text-brun-clair">Sous-recette partagée non incluse : {sharedChildren.join(", ")} — « Dupliquer pour ce produit » pour l&apos;inclure.</p>}
+              {economy.lines.some((l) => l.losesOrganic) && <p className="mt-1 text-xs text-amber-800">Des remplacements non bio feront perdre la mention bio si la part bio passe sous {pct(BIO_MIN_SHARE, 0)}.</p>}
+              <button className={btnCls + " mt-2"}>Appliquer les remplacements cochés</button>
+            </form>
+          )}
+        </Card>
+      )}
 
       {showPrices && contributions.length > 0 && r.materialCost != null && (
         <Card title="Évolution et sensibilité du coût matière" className="mb-4" actions={<Tip wide>Impact d&apos;une hausse de 10 % du prix d&apos;achat de chaque ingrédient sur le coût matière par unité et sur la part matière {r.kind === "ABONNEMENT" ? "de la formule" : "boutique"}. Évolution : comparaison avec le prix d&apos;achat précédent enregistré dans le référentiel ingrédients.</Tip>}>

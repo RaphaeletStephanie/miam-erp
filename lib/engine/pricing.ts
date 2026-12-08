@@ -128,6 +128,8 @@ export function productAlerts(x: {
   hasBom: boolean; hasPrice: boolean; sellable: boolean;
   /** Prix TTC fixé par la gamme et prix TTC actuels des canaux concernés. */
   gammePrice?: { label: string; priceTtc: number; channels: { label: string; ttc: number | null }[] } | null;
+  /** Part bio en poids des ingrédients agricoles (seuil 95 %). */
+  organic?: { share: number | null; unknown: string[] } | null;
 }): ProductAlert[] {
   const out: ProductAlert[] = [];
   const fmtP = (v: number) => `${(v * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
@@ -147,6 +149,9 @@ export function productAlerts(x: {
     const off = g.channels.filter((c) => c.ttc == null || Math.abs(c.ttc - g.priceTtc) > 0.005);
     if (off.length) out.push({ level: "ALERTE", title: `Prix différent du prix de gamme ${g.label} (${eur(g.priceTtc)} TTC)`, detail: off.map((c) => `${c.label} : ${c.ttc == null ? "non fixé" : `${eur(c.ttc)} TTC`}`).join(" · ") });
   }
+  if (x.organic?.share != null && x.organic.share < 0.95 - 1e-9)
+    out.push({ level: "ALERTE", title: "Non vendable comme bio", detail: `Part bio ${fmtP(x.organic.share)} des ingrédients agricoles (< 95 %) : ne pas utiliser la mention bio pour ce produit.` });
+  if (x.organic?.unknown.length) out.push({ level: "INFO", title: "Part bio incomplète", detail: `Poids unitaire manquant pour : ${x.organic.unknown.join(", ")} (référentiel ingrédients).` });
   if (x.weight?.alert && x.weight.unitWeight != null && x.weight.gap != null)
     out.push({ level: "ALERTE", title: "Poids incohérent", detail: `Calcul ≈ ${x.weight.cooked.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} g cuit, contre ${x.weight.unitWeight.toLocaleString("fr-FR")} g saisis (écart ${x.weight.gap > 0 ? "+" : ""}${fmtP(x.weight.gap)}).` });
   const announced = percentsIn(x.description);

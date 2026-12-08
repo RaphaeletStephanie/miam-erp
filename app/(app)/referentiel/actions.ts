@@ -5,9 +5,10 @@ import { getCtx } from "@/lib/session";
 import { act, check, str, reqStr, num, reqNum, int, bool, list, UserError } from "@/lib/forms";
 import type { Database } from "@/types/database";
 import { loadCatalog } from "@/lib/data/catalog";
-import { buildBom, unitCogs, parseGamme, GAMMES, ddmToDays, parseCakeType, parseCakeFormat, parsePrepCategory, canContain, convertChildQuantity, KIND_LABELS, NON_CLASSE, type DdmUnit } from "@/lib/engine";
+import { buildBom, unitCogs, parseGamme, GAMMES, ddmToDays, parseCakeType, parseCakeFormat, parsePrepCategory, canContain, convertChildQuantity, convertToEngineQuantity, FAMILY_LABEL, KIND_LABELS, NON_CLASSE, type DdmUnit } from "@/lib/engine";
 
 type E = Database["public"]["Enums"];
+const parseFamily = (v: string | null) => (v && v in FAMILY_LABEL ? v : null);
 
 function ingredientFields(f: FormData) {
   return {
@@ -21,6 +22,7 @@ function ingredientFields(f: FormData) {
     is_local: bool(f, "is_local"),
     supplier: str(f, "supplier"),
     min_stock: num(f, "min_stock") ?? 0,
+    family: parseFamily(str(f, "family")),
   };
 }
 
@@ -503,4 +505,70 @@ export async function forkSubRecipe(f: FormData) {
   }
   revalidatePath("/", "layout");
   await act(`/referentiel/recettes/${newId}`, async () => msg);
+}
+
+/** Retour vers une fiche recette (chemin interne uniquement). */
+const recipeBack = (f: FormData) => { const b = str(f, "back"); return b && b.startsWith("/referentiel/recettes/") ? b.split("?")[0] : "/referentiel/recettes"; };
+
+/** Remplace l'ingrédient d'une ou plusieurs lignes (quantité et unité conservées, conversion vérifiée). */
+async function doSwaps(supabase: Awaited<ReturnType<typeof getCtx>>["supabase"], pairs: { itemId: string; toId: string }[]) {
+  const { data: items } = await supabase.from("recipe_items").select("id, unit, quantity, ingredient_id").in("id", pairs.map((p) => p.itemId));
+  const { data: ings } = await supabase.from("ingredients").select("id, name, purchase_unit, unit_weight_g, density, family").in("id", [...new Set([...pairs.map((p) => p.toId), ...(items ?? []).map((i) => i.ingredient_id ?? "")])]);
+  const ingById = new Map((ings ?? []).map((i) => [i.id, i]));
+  const names: string[] = [];
+  for (const p of pairs) {
+    const it = (items ?? []).find((i) => i.id === p.itemId);
+    const to = ingById.get(p.toId), from = it?.ingredient_id ? ingById.get(it.ingredient_id) : undefined;
+    if (!it || !to || !from) throw new UserError("Ligne ou ingrédient introuvable");
+    if (from.purchase_unit !== to.purchase_unit) throw new UserError(`« ${to.name} » : unité d'achat différente de « ${from.name} »`);
+    const conv = convertToEngineQuantity(Number(it.quantity), it.unit as never, to);
+    if (conv.value == null) throw new UserError(`« ${to.name} » : quantité non convertible (${conv.reason})`);
+    check(await supabase.from("recipe_items").update({ ingredient_id: to.id }).eq("id", it.id), "Remplacement");
+    names.push(`${from.name} → ${to.name}`);
+  }
+  return names;
+}
+
+export async function swapIngredient(f: FormData) {
+  await act(recipeBack(f), async () => {
+    const { supabase } = await getCtx();
+    const names = await doSwaps(supabase, [{ itemId: reqStr(f, "item_id"), toId: reqStr(f, "to_id", "Ingrédient") }]);
+    revalidatePath("/", "layout");
+    return `Remplacé : ${names.join(" · ")} — coûts, part matière, part bio et allergènes recalculés`;
+  });
+}
+
+/** Version économique : applique les remplacements cochés (valeurs « itemId:ingredientId »). */
+export async function applySwaps(f: FormData) {
+  await act(recipeBack(f), async () => {
+    const { supabase } = await getCtx();
+    const pairs = list(f, "swap").flatMap((v) => { const [ids, toId] = v.split(":"); return (ids ?? "").split(",").map((itemId) => ({ itemId, toId })); }).filter((p) => p.itemId && p.toId);
+    if (!pairs.length) throw new UserError("Aucun remplacement coché");
+    const names = await doSwaps(supabase, pairs);
+    revalidatePath("/", "layout");
+    return `${names.length} remplacement(s) appliqué(s) : ${names.join(" · ")}`;
+  });
+}
+
+/** Ajout rapide d'un ingrédient dans une famille (depuis le menu « Remplacer »), avec remplacement immédiat optionnel. */
+export async function createIngredientAlt(f: FormData) {
+  await act(recipeBack(f), async () => {
+    const { supabase, active } = await getCtx();
+    const fromId = reqStr(f, "from_id");
+    const { data: from } = await supabase.from("ingredients").select("*").eq("id", fromId).single();
+    if (!from) throw new UserError("Ingrédient d'origine introuvable");
+    const cost = reqNum(f, "unit_cost_ht", "Prix HT");
+    if (cost < 0) throw new UserError("Prix ≥ 0");
+    const name = reqStr(f, "name", "Nom");
+    const created = check(await supabase.from("ingredients").insert({
+      name, kind: from.kind, purchase_unit: from.purchase_unit, unit_cost_ht: cost, loss_pct: from.loss_pct, allergens: from.allergens,
+      is_organic: bool(f, "is_organic"), is_local: false, supplier: str(f, "supplier"), min_stock: 0, family: from.family,
+      unit_weight_g: from.unit_weight_g, density: from.density, updated_by: active.id,
+    }).select("id").single(), "Création");
+    let msg = `« ${name} » ajouté (famille ${from.family ? FAMILY_LABEL[from.family] ?? from.family : "—"}, allergènes repris de « ${from.name} » : à vérifier)`;
+    const itemId = str(f, "item_id");
+    if (itemId && f.get("and_swap") === "1") { await doSwaps(supabase, [{ itemId, toId: created!.id }]); msg += " et mis à la place"; }
+    revalidatePath("/", "layout");
+    return msg;
+  });
 }

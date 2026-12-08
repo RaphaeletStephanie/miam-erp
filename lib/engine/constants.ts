@@ -43,3 +43,18 @@ export const parseGamme = (v: string | null | undefined): Gamme | null => (v && 
 export const INFLATION_ALERT = 0.05;
 export const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 export const round4 = (v: number) => Math.round((v + Number.EPSILON) * 10000) / 10000;
+
+/** Familles d'ingrédients interchangeables (remplacement en 1 clic, version économique). */
+export const INGREDIENT_FAMILIES = [
+  ["BEURRE", "Beurre"], ["SUCRE", "Sucre blanc / blond"], ["CASSONADE", "Cassonade / sucre roux"], ["SUCRE_GLACE", "Sucre glace"], ["SUCRE_COMPLET", "Sucre complet / muscovado"],
+  ["FARINE_BLE", "Farine de blé"], ["FARINE_AUTRE", "Autres farines et fécules"], ["OEUF", "Œufs"],
+  ["CHOCOLAT_NOIR", "Chocolat noir"], ["CHOCOLAT_LAIT", "Chocolat au lait"], ["CHOCOLAT_BLANC", "Chocolat blanc"], ["CACAO", "Cacao en poudre"],
+  ["VANILLE", "Vanille (extrait, arôme)"], ["SEL", "Sel"], ["POUDRE_LEVANTE", "Poudre à lever"], ["BICARBONATE", "Bicarbonate"],
+  ["CREME", "Crème"], ["MIEL", "Miel et sirops"], ["FRUITS_SECS", "Fruits secs et oléagineux"], ["EPICES", "Épices"], ["EAU", "Eau"],
+] as const;
+export type IngredientFamily = (typeof INGREDIENT_FAMILIES)[number][0];
+export const FAMILY_LABEL: Record<string, string> = Object.fromEntries(INGREDIENT_FAMILIES);
+/** Familles non agricoles, exclues du calcul de la part bio. */
+export const NON_AGRICULTURAL_FAMILIES: string[] = ["SEL", "EAU", "POUDRE_LEVANTE", "BICARBONATE"];
+/** Part minimale d'ingrédients agricoles bio pour vendre un produit comme bio (règlement UE 2018/848). */
+export const BIO_MIN_SHARE = 0.95;

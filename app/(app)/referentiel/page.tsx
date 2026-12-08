@@ -1,6 +1,6 @@
 import { getCtx } from "@/lib/session";
 import { loadCatalog, loadStock, type Ingredient } from "@/lib/data/catalog";
-import { inflationAlert } from "@/lib/engine";
+import { inflationAlert, INGREDIENT_FAMILIES, FAMILY_LABEL } from "@/lib/engine";
 import { eur, pct, label, qtyUnit, dateTime } from "@/lib/format";
 import { PageHeader, Flash, Card, Allergens, AllergenPicker, F, Options, Badge, Empty, inputCls, btnCls, btnDanger, th, td, tdNum, type SP } from "@/components/ui/kit";
 import { saveIngredient, deleteIngredient } from "./actions";
@@ -16,6 +16,7 @@ function IngredientForm({ i }: { i?: Ingredient }) {
       <F label="Prix HT / unité d'achat"><input name="unit_cost_ht" required inputMode="decimal" defaultValue={i?.unit_cost_ht} className={inputCls} /></F>
       <F label="% perte"><input name="loss_pct" inputMode="decimal" defaultValue={i?.loss_pct ?? 0} className={inputCls} /></F>
       <F label="Fournisseur" className="lg:col-span-2"><input name="supplier" defaultValue={i?.supplier ?? ""} className={inputCls} /></F>
+      <F label="Famille (remplacements)"><select name="family" defaultValue={i?.family ?? ""} className={inputCls}><Options empty="— Non classé —" items={INGREDIENT_FAMILIES.map(([k, l]) => [k, l])} /></select></F>
       <F label="Stock mini (g / ml / pc)"><input name="min_stock" inputMode="decimal" defaultValue={i?.min_stock ?? 0} className={inputCls} /></F>
       <div className="flex items-end gap-4 text-sm lg:col-span-3">
         <label className="flex items-center gap-1.5"><input type="checkbox" name="is_organic" defaultChecked={i?.is_organic} /> AB</label>
@@ -66,7 +67,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                             <form action={deleteIngredient} className="mt-2"><input type="hidden" name="id" value={i.id} /><button className={btnDanger} disabled={(usedIn.get(i.id) ?? 0) > 0}>Supprimer{usedIn.get(i.id) ? ` (utilisé dans ${usedIn.get(i.id)} recette(s))` : ""}</button></form>
                           </div>
                         </details>
-                        {i.supplier && <div className="text-xs text-brun-clair">{i.supplier}</div>}
+                        <div className="text-xs text-brun-clair">{i.family ? FAMILY_LABEL[i.family] ?? i.family : "Famille non classée"}{i.supplier ? ` · ${i.supplier}` : ""}</div>
                       </td>
                       <td className={td}>{label(i.kind)}</td>
                       <td className={tdNum}>{eur(i.unit_cost_ht, 4)} / {label(i.purchase_unit)}</td>
