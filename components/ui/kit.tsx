@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 import { ALLERGENS, ALLERGEN_LABEL, MATIERE_SCALE, type MatiereLevel } from "@/lib/engine/constants";
 import { matiereLevel, type Feu } from "@/lib/engine/margin";
 
-export const inputCls = "w-full rounded-md border border-bord bg-white px-2.5 py-1.5 text-sm focus:border-brun focus:outline-none focus:ring-1 focus:ring-brun";
-export const btnCls = "inline-flex items-center justify-center rounded-md bg-brun px-3.5 py-1.5 text-sm font-medium text-white hover:bg-brun-clair disabled:opacity-60";
-export const btnGhost = "inline-flex items-center justify-center rounded-md border border-bord bg-white px-3 py-1.5 text-sm hover:bg-creme";
-export const btnDanger = "inline-flex items-center justify-center rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs text-red-700 hover:bg-red-50";
-export const th = "border-b border-bord px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-brun-clair";
-export const td = "border-b border-bord/60 px-2 py-1.5 align-top text-sm";
+export const inputCls = "w-full rounded-lg border border-bord bg-white px-2.5 py-1.5 text-sm shadow-[inset_0_1px_0_rgb(58_35_23/0.04)] placeholder:text-brun-clair/60 focus:border-caramel focus:outline-none focus:ring-2 focus:ring-caramel/25 disabled:bg-creme/60 disabled:text-brun-clair";
+export const btnCls = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brun px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-cacao active:translate-y-px disabled:opacity-60";
+export const btnGhost = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-bord bg-white px-3 py-1.5 text-sm font-medium text-brun transition-colors hover:border-brun/40 hover:bg-creme";
+export const btnDanger = "inline-flex items-center justify-center rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-groseille transition-colors hover:bg-red-50 disabled:opacity-50";
+export const th = "border-b-2 border-bord bg-creme/50 px-2 py-2 text-left text-xs font-semibold text-brun-clair first:rounded-tl-md last:rounded-tr-md";
+export const td = "border-b border-bord/60 px-2 py-2 align-top text-sm";
 export const tdNum = td + " text-right tabular-nums";
 
 export type SP = Record<string, string | string[] | undefined>;
@@ -16,10 +16,10 @@ export const spGet = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as st
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold text-brun">{title}</h1>
-        {subtitle && <p className="text-sm text-brun-clair">{subtitle}</p>}
+        <h1 className="text-[1.75rem] leading-tight text-brun">{title}</h1>
+        {subtitle && <p className="mt-0.5 max-w-[70ch] text-sm text-brun-clair">{subtitle}</p>}
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
@@ -28,9 +28,9 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
 
 export function Tabs({ items, current }: { items: { href: string; label: string }[]; current: string }) {
   return (
-    <nav className="mb-4 flex flex-wrap gap-1 border-b border-bord">
+    <nav className="mb-5 flex flex-wrap gap-2 border-b border-bord">
       {items.map((i) => (
-        <Link key={i.href} href={i.href} className={`-mb-px rounded-t-md border px-3 py-1.5 text-sm ${i.href === current ? "border-bord border-b-creme bg-creme font-medium text-brun" : "border-transparent text-brun-clair hover:text-brun"}`}>{i.label}</Link>
+        <Link key={i.href} href={i.href} className={`-mb-px border-b-2 px-3 py-2 text-sm transition-colors ${i.href === current ? "border-caramel font-semibold text-brun" : "border-transparent text-brun-clair hover:border-bord hover:text-brun"}`}>{i.label}</Link>
       ))}
     </nav>
   );
@@ -38,15 +38,15 @@ export function Tabs({ items, current }: { items: { href: string; label: string 
 
 export function Flash({ sp }: { sp: SP }) {
   const ok = spGet(sp, "ok"), err = spGet(sp, "err");
-  if (err) return <p role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{err}</p>;
-  if (ok) return <p role="status" className="mb-4 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{ok}</p>;
+  if (err) return <p role="alert" className="mb-4 rounded-lg border-l-4 border-groseille bg-red-50 px-3 py-2 text-sm font-medium text-red-900">{err}</p>;
+  if (ok) return <p role="status" className="mb-4 rounded-lg border-l-4 border-pistache bg-[#eef3e4] px-3 py-2 text-sm text-[#3d5019] [overflow-wrap:anywhere]">{ok}</p>;
   return null;
 }
 
 export function Card({ title, children, className = "", actions }: { title?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
   return (
-    <section className={`rounded-xl border border-bord bg-white p-4 shadow-sm ${className}`}>
-      {(title || actions) && <div className="mb-3 flex items-center justify-between gap-2"><h2 className="font-semibold text-brun">{title}</h2>{actions}</div>}
+    <section className={`rounded-2xl border border-bord/80 bg-white p-4 shadow-[0_1px_2px_rgb(58_35_23/0.05)] sm:p-5 ${className}`}>
+      {(title || actions) && <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-[1.05rem] text-brun">{title}</h2>{actions}</div>}
       {children}
     </section>
   );
@@ -55,9 +55,9 @@ export function Card({ title, children, className = "", actions }: { title?: str
 export function Kpi({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: "red" | "amber" | "green" }) {
   const c = tone === "red" ? "text-red-700" : tone === "amber" ? "text-amber-700" : tone === "green" ? "text-green-700" : "text-brun";
   return (
-    <div className="rounded-xl border border-bord bg-white p-3 shadow-sm">
-      <div className="text-xs uppercase tracking-wide text-brun-clair">{label}</div>
-      <div className={`mt-1 text-xl font-semibold tabular-nums ${c}`}>{value}</div>
+    <div className="rounded-2xl border border-bord/80 bg-white p-3.5 shadow-[0_1px_2px_rgb(58_35_23/0.05)]">
+      <div className="text-xs font-medium text-brun-clair">{label}</div>
+      <div className={`mt-1 font-display text-2xl font-semibold tabular-nums tracking-tight ${c}`}>{value}</div>
       {hint && <div className="text-xs text-brun-clair">{hint}</div>}
     </div>
   );
@@ -83,15 +83,7 @@ export function MatiereBadge({ ratio, title, withPct = false }: { ratio: number 
   return <span title={title ?? (s ? `Part matière ${p} · ${s.label} (${s.hint})` : "Part matière non calculable")} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${LEVEL_CLS[lvl]}`}>{LEVEL_DOT[lvl]} {withPct && p ? `${p} · ` : ""}{s?.label ?? "n/d"}</span>;
 }
 
-/** Info-bulle : « ⓘ » au survol ou au focus (clavier / tactile). */
-export function Tip({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  return (
-    <span tabIndex={0} className="group relative inline-flex cursor-help align-middle text-brun-clair outline-none" aria-label="Aide">
-      <span className="ml-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-current text-[9px] font-bold leading-none">i</span>
-      <span role="tooltip" className={`pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 rounded-md bg-brun px-2.5 py-1.5 text-left text-xs font-normal normal-case leading-snug tracking-normal text-white opacity-0 shadow-lg transition group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${wide ? "w-80" : "w-60"}`}>{children}</span>
-    </span>
-  );
-}
+export { Tip } from "./tip";
 
 export function Badge({ children, tone = "gray" }: { children: ReactNode; tone?: "gray" | "red" | "amber" | "green" | "brun" }) {
   const c = { gray: "bg-gray-100 text-gray-700", red: "bg-red-100 text-red-800", amber: "bg-amber-100 text-amber-900", green: "bg-green-100 text-green-800", brun: "bg-creme text-brun border border-bord" }[tone];
@@ -124,5 +116,5 @@ export function Options({ items, empty }: { items: [string, string][]; empty?: s
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-md border border-dashed border-bord p-4 text-center text-sm text-brun-clair">{children}</p>;
+  return <p className="rounded-xl border border-dashed border-bord bg-white/50 p-6 text-center text-sm text-brun-clair">{children}</p>;
 }

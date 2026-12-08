@@ -1,12 +1,18 @@
 @import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/figtree";
 
-/* Charte M.I.A.M. (reprise de l'existant) : crème et brun */
+/* Charte M.I.A.M. : farine, cacao, caramel (brun historique conservé pour les actions) */
 :root {
-  --creme: #fbf6ee;
-  --brun: #5b3a29;
-  --brun-clair: #8a5a3f;
+  --creme: #f7f3ec;     /* farine : fond */
+  --brun: #5b3a29;      /* brun M.I.A.M. : actions, titres */
+  --brun-clair: #7d5a45;/* texte secondaire (contraste AA sur fond farine) */
   --texte: #2b211b;
-  --bord: #e7dccd;
+  --bord: #e6dccd;
+  --cacao: #3a2317;     /* barre latérale */
+  --caramel: #c27c1e;   /* repère actif, focus */
+  --pistache: #5f7a2e;
+  --groseille: #a8322d;
 }
 
 @theme inline {
@@ -15,15 +21,40 @@
   --color-brun-clair: var(--brun-clair);
   --color-texte: var(--texte);
   --color-bord: var(--bord);
+  --color-cacao: var(--cacao);
+  --color-caramel: var(--caramel);
+  --color-pistache: var(--pistache);
+  --color-groseille: var(--groseille);
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   background: var(--creme);
   color: var(--texte);
-  font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Filigrane logo M.I.A.M. sur l'intégralité de l'outil */
+h1, h2, h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+h1 { font-variation-settings: "opsz" 48, "wdth" 92; font-weight: 650; }
+h2 { font-variation-settings: "opsz" 24; font-weight: 600; }
+
+:where(td, th, .tabular-nums) { font-variant-numeric: tabular-nums; }
+
+::selection { background: color-mix(in srgb, var(--caramel) 30%, white); }
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--caramel);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Filigrane logo M.I.A.M., plus discret pour la lisibilité des tableaux */
 .filigrane-miam {
   position: fixed;
   inset: 0;
@@ -31,14 +62,94 @@ body {
   pointer-events: none;
   background-image: url("/logo-blason.png");
   background-repeat: repeat;
-  background-size: 220px 220px;
+  background-size: 240px 240px;
   background-position: center;
-  opacity: 0.06;
+  opacity: 0.035;
+}
+.filigrane-contenu { position: relative; z-index: 1; }
+
+/* Navigation latérale cacao */
+.nav-link {
+  position: relative;
+  display: block;
+  white-space: nowrap;
+  border-radius: 8px;
+  padding: 0.3rem 0.6rem;
+  color: color-mix(in srgb, var(--creme) 78%, transparent);
+  transition: background-color 120ms, color 120ms;
+}
+.nav-link:hover { background: color-mix(in srgb, white 8%, transparent); color: var(--creme); }
+.nav-link[aria-current="page"] {
+  background: color-mix(in srgb, white 12%, transparent);
+  color: white;
+  font-weight: 600;
+}
+.nav-link[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -0.5rem;
+  top: 0.35rem;
+  bottom: 0.35rem;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--caramel);
+}
+@media (max-width: 1023px) {
+  .nav-link[aria-current="page"]::before { left: 0.6rem; right: 0.6rem; top: auto; bottom: 0; width: auto; height: 2px; }
 }
 
-.filigrane-contenu {
-  position: relative;
-  z-index: 1;
+/* Info-bulles (components/ui/tip.tsx) */
+.tip-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
+  vertical-align: 1px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  color: var(--brun-clair);
+  font: italic 700 10px/1 Georgia, serif;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: help;
+  user-select: none;
+  transition: background-color 120ms, color 120ms;
+}
+.tip-trigger:hover, .tip-trigger[aria-expanded="true"] { background: var(--brun); border-color: var(--brun); color: white; }
+
+.tip-bubble {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  border-radius: 10px;
+  background: var(--cacao);
+  color: #fbf3e6;
+  padding: 0.5rem 0.7rem;
+  font: 400 12.5px/1.45 var(--font-sans);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: 0 10px 24px -8px rgb(58 35 23 / 0.45);
+  animation: tip-in 120ms ease-out;
+}
+.tip-bubble::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--arrow) - 5px);
+  bottom: -5px;
+  border: 5px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--cacao);
+}
+.tip-bubble[data-below]::after { bottom: auto; top: -5px; border: 5px solid transparent; border-top: 0; border-bottom-color: var(--cacao); }
+@keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 @media print {

@@ -17,7 +17,7 @@ export function SwapMenu({ itemId, current, options, back, ratioNow }: { itemId:
       <div className="mt-1 w-[min(90vw,640px)] rounded-md border border-bord bg-white p-2 shadow-md">
         {options.length === 0 ? <p className="text-brun-clair">Aucun autre ingrédient dans cette famille.</p> : (
           <table className="w-full">
-            <thead><tr className="text-left text-[11px] uppercase text-brun-clair"><th className="py-1">Ingrédient</th><th className="py-1 text-right">Prix</th><th className="py-1 text-right">Coût / u.</th><th className="py-1 text-right">Part matière</th><th></th></tr></thead>
+            <thead><tr className="text-left text-xs text-brun-clair"><th className="py-1">Ingrédient</th><th className="py-1 text-right">Prix</th><th className="py-1 text-right">Coût / u.</th><th className="py-1 text-right">Part matière</th><th></th></tr></thead>
             <tbody>
               {options.map((o) => (
                 <tr key={o.ing.id} className="border-t border-bord/60">

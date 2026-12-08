@@ -74,7 +74,7 @@ export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFi
       <fieldset className="rounded-md border border-bord p-3">
         <legend className="px-1 text-sm font-semibold text-brun">Ingrédients</legend>
         <div className="grid gap-2">
-          <div className="hidden gap-2 text-xs font-semibold uppercase text-brun-clair sm:grid sm:grid-cols-[6rem_6rem_1fr_9rem_auto]"><span>Quantité</span><span>Unité</span><span>Ingrédient</span><span>Utilisation</span><span /></div>
+          <div className="hidden gap-2 text-xs font-semibold text-brun-clair sm:grid sm:grid-cols-[6rem_6rem_1fr_9rem_auto]"><span>Quantité</span><span>Unité</span><span>Ingrédient</span><span>Utilisation</span><span /></div>
           {ings.map((x, i) => (
             <div key={x.k} className="grid grid-cols-2 gap-2 sm:grid-cols-[6rem_6rem_1fr_9rem_auto]">
               <input name="ing_qty" inputMode="decimal" defaultValue={v(x.qty)} placeholder="Qté" className={inputCls} />

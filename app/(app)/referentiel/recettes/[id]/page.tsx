@@ -23,9 +23,9 @@ const ALERT_ICON: Record<ProductAlert["level"], string> = { CRITIQUE: "⛔", ALE
 
 function Fig({ label, tip, value, sub }: { label: string; tip?: ReactNode; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-lg border border-bord/70 bg-creme/40 px-3 py-2">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-brun-clair">{label}{tip && <Tip>{tip}</Tip>}</div>
-      <div className="mt-0.5 text-lg font-semibold tabular-nums text-brun">{value}</div>
+    <div className="min-w-0 rounded-xl border border-bord/70 bg-creme/50 px-3 py-2.5">
+      <div className="text-xs font-medium text-brun-clair">{label}{tip && <Tip>{tip}</Tip>}</div>
+      <div className="mt-0.5 font-display text-lg font-semibold tabular-nums tracking-tight text-brun">{value}</div>
       {sub && <div className="text-xs text-brun-clair">{sub}</div>}
     </div>
   );
@@ -152,7 +152,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <>
       <Flash sp={sp} />
-      <section className="mb-4 rounded-xl border border-bord bg-white p-4 shadow-sm">
+      <section className="mb-4 rounded-2xl border border-bord/80 bg-white p-4 shadow-[0_1px_2px_rgb(58_35_23/0.05)] sm:p-5">
         <div className="mb-1 text-xs"><Link href="/referentiel/recettes" className="text-brun-clair hover:text-brun hover:underline">← Référentiel · Recettes</Link></div>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -169,7 +169,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               {r.is_fictitious && <Badge tone="red">FICTIF</Badge>}
             </div>
           </div>
-          {showPrices && boutique && <div className="text-right"><div className="text-xs uppercase tracking-wide text-brun-clair">Part matière {r.kind === "ABONNEMENT" ? "formule" : "boutique"}</div><MatiereBadge ratio={boutique.ratio} withPct /></div>}
+          {showPrices && boutique && <div className="text-right"><div className="text-xs font-medium text-brun-clair">Part matière {r.kind === "ABONNEMENT" ? "formule" : "boutique"}</div><MatiereBadge ratio={boutique.ratio} withPct /></div>}
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
