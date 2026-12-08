@@ -122,7 +122,10 @@ export async function updateRecipeSheet(f: FormData) {
   const id = reqStr(f, "id");
   await act(`/referentiel/recettes/${id}`, async () => {
     const { supabase, active } = await getCtx();
-    check(await supabase.from("recipes").update({ ...sheetFields(f), updated_by: active.id }).eq("id", id), "Mise à jour");
+    const v: Partial<ReturnType<typeof sheetFields>> = sheetFields(f);
+    // Ingrédients dérivés de la nomenclature : la liste manuelle n'est ni affichée ni écrasée.
+    if (f.has("ingredients_from_bom")) delete v.sheet_ingredients;
+    check(await supabase.from("recipes").update({ ...v, updated_by: active.id }).eq("id", id), "Mise à jour");
     revalidatePath("/", "layout");
     return "Fiche recette enregistrée";
   });
@@ -344,13 +347,115 @@ export async function updateRecipeProduction(f: FormData) {
     if (loss < 0 || loss >= 100) throw new UserError("Perte de fabrication : 0 à 99 %");
     const w = num(f, "yield_weight_g"), uw = num(f, "unit_weight_g");
     if ((w != null && w <= 0) || (uw != null && uw <= 0)) throw new UserError("Poids > 0");
+    const bake = f.has("bake_loss_pct") ? (num(f, "bake_loss_pct") ?? 0) : undefined;
+    if (bake != null && (bake < 0 || bake >= 100)) throw new UserError("Perte cuisson : 0 à 99 %");
     const frozen = int(f, "shelf_life_frozen_days");
     if (frozen != null && frozen < 0) throw new UserError("DDM surgelé ≥ 0");
     check(await supabase.from("recipes").update({
       kind, prep_category: parsePrepCategory(kind, str(f, "prep_category")), yield_weight_g: w, unit_weight_g: uw,
-      process_loss_pct: loss, shelf_life_frozen_days: frozen, updated_by: active.id,
+      process_loss_pct: loss, shelf_life_frozen_days: frozen, ...(bake != null ? { bake_loss_pct: bake } : {}), updated_by: active.id,
     }).eq("id", id), "Mise à jour");
     revalidatePath("/", "layout");
     return "Paramètres de production enregistrés — coûts recalculés";
   });
+}
+
+/** Prix par canal et paramètres commerciaux (fiche recette) : n'écrit que ces champs. */
+export async function updateRecipeCommercial(f: FormData) {
+  const id = reqStr(f, "id");
+  await act(`/referentiel/recettes/${id}`, async () => {
+    const { supabase, active } = await getCtx();
+    const vat = reqNum(f, "vat_rate", "TVA");
+    if (![5.5, 10, 20].includes(vat)) throw new UserError("TVA : 5,5 / 10 / 20 %");
+    const green = (num(f, "feu_green_max") ?? 28) / 100, orange = (num(f, "feu_orange_max") ?? 30) / 100;
+    if (!(green > 0) || orange < green || orange >= 1) throw new UserError("Seuils : 0 < vert ≤ orange < 100 %");
+    const price = (k: string, l: string) => { const x = num(f, k); if (x != null && x < 0) throw new UserError(`${l} ≥ 0`); return x; };
+    const v: Database["public"]["Tables"]["recipes"]["Update"] = {
+      vat_rate: vat, feu_green_max: green, feu_orange_max: orange,
+      daily_shop_forecast: int(f, "daily_shop_forecast") ?? 0, is_active: bool(f, "is_active"), notes: str(f, "notes"), updated_by: active.id,
+    };
+    for (const [k, l] of [["price_ttc", "Prix boutique"], ["price_vending_ttc", "Prix distributeur"], ["price_showcase_ht", "Prix vitrine"], ["price_wholesale_ht", "Prix grossiste"]] as const) {
+      if (f.has(k)) v[k] = price(k, l);
+    }
+    const comp = str(f, "composition");
+    if (comp != null) { try { v.composition = JSON.parse(comp); } catch { throw new UserError("Composition : JSON invalide"); } }
+    check(await supabase.from("recipes").update(v).eq("id", id), "Mise à jour");
+    revalidatePath("/", "layout");
+    return "Prix et paramètres enregistrés — marges et feux recalculés";
+  });
+}
+
+const OFFER_KINDS: E["recipe_kind"][] = ["COFFRET", "ABONNEMENT"];
+
+/** Fiche produit : ajoute le produit à une offre existante (quantité cumulée si déjà présent). */
+export async function addProductToOffer(f: FormData) {
+  const product = reqStr(f, "product_id");
+  await act(`/referentiel/recettes/${product}`, async () => {
+    const { supabase } = await getCtx();
+    const offer = reqStr(f, "offer_id", "Offre");
+    const qty = reqNum(f, "quantity", "Quantité");
+    if (qty <= 0) throw new UserError("Quantité > 0");
+    const cat = await loadCatalog(supabase, { withFictitious: true });
+    const o = cat.byId.get(offer), p = cat.byId.get(product);
+    if (!o || !p) throw new UserError("Recette introuvable");
+    if (!canContain(o.kind, p.kind)) throw new UserError(`Règle des niveaux : ${KIND_LABELS[o.kind]} ne peut pas contenir ${KIND_LABELS[p.kind]}`);
+    const existing = cat.items.find((x) => x.recipe_id === offer && x.child_recipe_id === product && !x.unit);
+    if (existing) {
+      check(await supabase.from("recipe_items").update({ quantity: Number(existing.quantity) + qty }).eq("id", existing.id), "Mise à jour");
+    } else {
+      const sim = buildBom([...cat.bom.ingredients.values()], [...cat.bom.recipes.values()], [...cat.items.map((x) => ({ ...x })), { recipe_id: offer, ingredient_id: null, child_recipe_id: product, quantity: qty }]);
+      unitCogs(sim, offer); // lève une erreur si boucle
+      const position = cat.items.filter((x) => x.recipe_id === offer).length;
+      check(await supabase.from("recipe_items").insert({ recipe_id: offer, child_recipe_id: product, ingredient_id: null, quantity: qty, unit: null, position }), "Ajout");
+    }
+    revalidatePath("/", "layout");
+    return `Ajouté à « ${o.name} »${existing ? " (quantité cumulée)" : ""}`;
+  });
+}
+
+/** Fiche produit : modifie la quantité du produit dans une offre, ou l'en retire (quantité 0 / bouton retirer). */
+export async function updateProductInOffer(f: FormData) {
+  const product = reqStr(f, "product_id");
+  await act(`/referentiel/recettes/${product}`, async () => {
+    const { supabase } = await getCtx();
+    const id = reqStr(f, "item_id");
+    const qty = f.get("remove") ? 0 : reqNum(f, "quantity", "Quantité");
+    if (qty < 0) throw new UserError("Quantité ≥ 0");
+    if (qty === 0) check(await supabase.from("recipe_items").delete().eq("id", id).eq("child_recipe_id", product), "Retrait");
+    else check(await supabase.from("recipe_items").update({ quantity: qty }).eq("id", id).eq("child_recipe_id", product), "Mise à jour");
+    revalidatePath("/", "layout");
+    return qty === 0 ? "Produit retiré de l'offre" : "Quantité mise à jour";
+  });
+}
+
+/** Crée une offre (coffret / abonnement), vide ou contenant le produit courant, puis ouvre sa fiche. */
+export async function createOfferFromProduct(f: FormData) {
+  const product = str(f, "product_id");
+  const back = product ? `/referentiel/recettes/${product}` : "/referentiel/recettes";
+  let newId = "", msg = "";
+  try {
+    const { supabase, active } = await getCtx();
+    const kind = reqStr(f, "kind", "Type d'offre") as E["recipe_kind"];
+    if (!OFFER_KINDS.includes(kind)) throw new UserError("Type d'offre : coffret ou abonnement");
+    const name = reqStr(f, "name", "Nom de l'offre");
+    const priceTtc = num(f, "price_ttc");
+    if (priceTtc != null && priceTtc < 0) throw new UserError("Prix ≥ 0");
+    const vat = num(f, "vat_rate") ?? 5.5;
+    if (![5.5, 10, 20].includes(vat)) throw new UserError("TVA : 5,5 / 10 / 20 %");
+    const withProduct = f.get("with_product") === "1" && product;
+    const qty = withProduct ? reqNum(f, "quantity", "Quantité") : 0;
+    if (withProduct && qty <= 0) throw new UserError("Quantité > 0");
+    if (withProduct) {
+      const { data: p } = await supabase.from("recipes").select("kind").eq("id", product).single();
+      if (!p || !canContain(kind, p.kind)) throw new UserError("Ce produit ne peut pas entrer dans ce type d'offre");
+    }
+    const r = check(await supabase.from("recipes").insert({ name, kind, vat_rate: vat, yield_units: 1, price_ttc: priceTtc, updated_by: active.id }).select("id").single(), "Création de l'offre");
+    newId = r!.id;
+    if (withProduct) check(await supabase.from("recipe_items").insert({ recipe_id: newId, child_recipe_id: product, ingredient_id: null, quantity: qty, unit: null, position: 0 }), "Ajout du produit");
+    msg = `Offre « ${name} » créée${withProduct ? " avec le produit" : ""} : complétez sa nomenclature et ses prix`;
+  } catch (e) {
+    await act(back, async () => { throw e; });
+  }
+  revalidatePath("/", "layout");
+  await act(`/referentiel/recettes/${newId}`, async () => msg);
 }

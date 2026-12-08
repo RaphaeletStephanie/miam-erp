@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { F, inputCls, btnCls, btnGhost, btnDanger } from "@/components/ui/kit";
 import { CAKE_TYPES, CAKE_FORMATS } from "@/lib/engine/taxonomy";
 
@@ -22,7 +22,8 @@ const key = () => ++seq;
 const emptyIng = (): SheetIngredient => ({ qty: null, unit: "g", name: "", usage: "Pâte" });
 const v = (x: number | null | undefined) => (x == null ? "" : String(x));
 
-export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFields = true, kindChoice }: { action: (f: FormData) => Promise<void>; defaults?: SheetDefaults; submitLabel: string; showCakeFields?: boolean; kindChoice?: { value: string; options: [string, string][] } }) {
+/** `ingredientsFromBom` : liste d'ingrédients dérivée de la nomenclature (lecture seule) à la place de la saisie libre. */
+export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFields = true, kindChoice, ingredientsFromBom }: { action: (f: FormData) => Promise<void>; defaults?: SheetDefaults; submitLabel: string; showCakeFields?: boolean; kindChoice?: { value: string; options: [string, string][] }; ingredientsFromBom?: ReactNode }) {
   const [ings, setIngs] = useState(() => (defaults.sheet_ingredients?.length ? defaults.sheet_ingredients : [emptyIng()]).map((x) => ({ ...x, k: key() })));
   const [steps, setSteps] = useState(() => (defaults.steps?.length ? defaults.steps : [""]).map((t) => ({ t, k: key() })));
   const extraUtensils = (defaults.utensils ?? []).filter((u) => !(UTENSILS as readonly string[]).includes(u));
@@ -63,6 +64,13 @@ export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFi
         <F label="Temps de repos (min)"><input name="rest_min" inputMode="numeric" defaultValue={v(defaults.rest_min)} className={inputCls} /></F>
       </div>
 
+      {ingredientsFromBom ? (
+        <fieldset className="rounded-md border border-bord p-3">
+          <legend className="px-1 text-sm font-semibold text-brun">Ingrédients (depuis la nomenclature)</legend>
+          <input type="hidden" name="ingredients_from_bom" value="1" />
+          {ingredientsFromBom}
+        </fieldset>
+      ) : (
       <fieldset className="rounded-md border border-bord p-3">
         <legend className="px-1 text-sm font-semibold text-brun">Ingrédients</legend>
         <div className="grid gap-2">
@@ -79,6 +87,7 @@ export function RecipeSheetForm({ action, defaults = {}, submitLabel, showCakeFi
         </div>
         <button type="button" className={btnGhost + " mt-2"} onClick={() => setIngs([...ings, { ...emptyIng(), k: key() }])}>+ Ingrédient</button>
       </fieldset>
+      )}
 
       <fieldset className="rounded-md border border-bord p-3">
         <legend className="px-1 text-sm font-semibold text-brun">Étapes</legend>
