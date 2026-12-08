@@ -99,3 +99,64 @@ export function weightCheck(rawGrams: number, yieldUnits: number, bakeLossPct: n
   const gap = unitWeight && Number(unitWeight) > 0 ? Number(unitWeight) / cooked - 1 : null;
   return { rawPerPiece, cooked, gap, alert: gap != null && Math.abs(gap) > 0.03 };
 }
+
+/** Part de chaque ingrédient direct (hors sous-recettes et emballages) dans le poids cru du lot. */
+export function inclusionShares(lines: SheetLine[], rawGrams: number): { name: string; share: number }[] {
+  if (!(rawGrams > 0)) return [];
+  return lines.filter((l): l is Extract<SheetLine, { type: "ing" }> => l.type === "ing" && !l.packaging && l.unit !== "pc")
+    .map((l) => ({ name: l.name, share: l.qty / rawGrams }));
+}
+
+/** Teneurs annoncées dans un texte : « 25 % de pépites » → 0,25 (ignore « noir 70 % », simple qualité d'ingrédient). */
+export function percentsIn(text: string | null | undefined): number[] {
+  return [...(text ?? "").matchAll(/(\d+(?:[.,]\d+)?)\s?%\s+d(?:e\s|'|’|u\s|es\s)/gi)].map((m) => Number(m[1].replace(",", ".")) / 100).filter((x) => x > 0 && x < 1);
+}
+
+export type AlertLevel = "CRITIQUE" | "ALERTE" | "INFO";
+export type ProductAlert = { level: AlertLevel; title: string; detail: string };
+
+/** Alertes d'une fiche produit, de la plus grave à la moins grave. Entrées déjà calculées (pas d'accès base). */
+export function productAlerts(x: {
+  channels: { label: string; ratio: number | null; priceHt: number; basis: "HT" | "TTC"; priceShown: number }[];
+  gamme: { label: string; max: number } | null;
+  weight: { cooked: number; unitWeight: number | null; gap: number | null; alert: boolean } | null;
+  description: string | null;
+  inclusions: { name: string; share: number }[];
+  estimated: string[]; fictitious: string[]; incomplete: string[];
+  costChange: number | null;
+  notes: string | null;
+  hasBom: boolean; hasPrice: boolean; sellable: boolean;
+}): ProductAlert[] {
+  const out: ProductAlert[] = [];
+  const fmtP = (v: number) => `${(v * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
+  const eur = (v: number) => `${v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+  if (!x.hasBom) out.push({ level: "ALERTE", title: "Nomenclature vide", detail: "Aucun coût calculable : ajoutez les composants." });
+  if (x.sellable && x.hasBom && !x.hasPrice) out.push({ level: "ALERTE", title: "Aucun prix de vente", detail: "Renseignez au moins un canal pour calculer marge et part matière." });
+  const crit = x.channels.filter((c) => c.ratio != null && c.ratio > 0.33), opt = x.channels.filter((c) => c.ratio != null && c.ratio > 0.3 && c.ratio <= 0.33);
+  const list = (l: typeof crit) => l.map((c) => `${c.label} ${eur(c.priceShown)} ${c.basis} (${fmtP(c.ratio!)})`).join(" · ");
+  if (crit.length) out.push({ level: "CRITIQUE", title: "Part matière critique (> 33 %)", detail: list(crit) });
+  if (opt.length) out.push({ level: "ALERTE", title: "Part matière à optimiser (30 à 33 %)", detail: list(opt) });
+  if (x.gamme) {
+    const over = x.channels.filter((c) => c.ratio != null && c.ratio > x.gamme!.max && c.ratio <= 0.3);
+    if (over.length) out.push({ level: "ALERTE", title: `Au-dessus du maximum gamme ${x.gamme.label} (${fmtP(x.gamme.max)})`, detail: list(over) });
+  }
+  if (x.weight?.alert && x.weight.unitWeight != null && x.weight.gap != null)
+    out.push({ level: "ALERTE", title: "Poids incohérent", detail: `Calcul ≈ ${x.weight.cooked.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} g cuit, contre ${x.weight.unitWeight.toLocaleString("fr-FR")} g saisis (écart ${x.weight.gap > 0 ? "+" : ""}${fmtP(x.weight.gap)}).` });
+  const announced = percentsIn(x.description);
+  if (announced.length && x.inclusions.length) {
+    for (const a of announced) {
+      if (x.inclusions.some((i) => Math.abs(i.share - a) <= 0.01)) continue;
+      const best = [...x.inclusions].sort((p, q) => Math.abs(p.share - a) - Math.abs(q.share - a))[0];
+      out.push({ level: "ALERTE", title: "Description ≠ recette", detail: `La description annonce ${fmtP(a)} ; ${best.name} pèse ${fmtP(best.share)} du lot cru.` });
+    }
+  }
+  if (x.costChange != null && x.costChange > 0.05) out.push({ level: "ALERTE", title: "Hausse du coût matière", detail: `+${fmtP(x.costChange)} par rapport aux prix d'achat précédents.` });
+  if (x.fictitious.length) out.push({ level: "ALERTE", title: "Ingrédients FICTIF", detail: `${x.fictitious.join(", ")} : exclus des calculs officiels.` });
+  if (x.incomplete.length) out.push({ level: "INFO", title: "Ingrédients à compléter", detail: x.incomplete.join(", ") });
+  if (x.estimated.length) out.push({ level: "INFO", title: "Prix d'achat estimés", detail: `${x.estimated.join(", ")} : devis à obtenir.` });
+  if (/à valider|hypoth[eè]se/i.test(x.notes ?? "")) out.push({ level: "INFO", title: "Hypothèse à valider", detail: x.notes ?? "" });
+  return out;
+}
+
+/** Fournisseur noté comme estimation (prix à confirmer par devis). */
+export const isEstimatedSupplier = (supplier: string | null | undefined) => /estimation|devis à obtenir|à confirmer/i.test(supplier ?? "");

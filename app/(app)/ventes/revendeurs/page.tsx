@@ -91,7 +91,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                   <td className={td}><Link href={`/ventes/revendeurs?p=${p.id}`} className="font-medium text-brun underline">{p.name}</Link><div className="text-xs text-brun-clair">{[p.contact_name, p.email, p.address].filter(Boolean).join(" · ")}</div></td>
                   <td className={td}>{label(p.reseller_category)}</td>
                   <td className={td + " text-xs"}>{label(p.pricing_mode)} · −{p.discount_pct} % · {p.payment_terms_days} j</td>
-                  <td className={td}><div className="flex flex-wrap gap-1">{products.map((r) => { const price = resellerPriceHt(r, p.pricing_mode, p.discount_pct); const ratio = r.cogs == null ? null : materialRatio(r.cogs, price); return <span key={r.id} className="text-xs" title={`${r.name} ${eur(price)} · ${pct(ratio)}`}><FeuBadge feu={feu(ratio, r.feu_green_max, r.feu_orange_max)} /></span>; })}</div></td>
+                  <td className={td}><div className="flex flex-wrap gap-1">{products.map((r) => { const price = resellerPriceHt(r, p.pricing_mode, p.discount_pct); const ratio = r.materialCost == null ? null : materialRatio(r.materialCost, price); return <span key={r.id} className="text-xs" title={`${r.name} ${eur(price)} · ${pct(ratio)}`}><FeuBadge feu={feu(ratio)} ratio={ratio} /></span>; })}</div></td>
                   <td className={td}>{toBill > 0 && <form action={groupInvoice}><input type="hidden" name="sales_point_id" value={p.id} /><button className={btnGhost + " text-xs"}>Facturer {toBill} BL</button></form>}</td>
                 </tr>
               );

@@ -11,7 +11,30 @@ export const ALLERGEN_LABEL: Record<string, string> = Object.fromEntries(ALLERGE
 export const VAT_RATES = [5.5, 10, 20] as const;
 export type VatRate = (typeof VAT_RATES)[number];
 
-export const FEU_DEFAULT = { green: 0.28, orange: 0.3 } as const;
+/** Feu 3 couleurs (compatibilité) dérivé de l'échelle matière : vert ≤ 27 %, orange ≤ 30 %, rouge au-delà. */
+export const FEU_DEFAULT = { green: 0.27, orange: 0.3 } as const;
+
+/** Échelle de part matière (coût matière hors emballages ÷ prix de vente HT) — décision Raphaël du 08/12/2026. */
+export const MATIERE_SCALE = [
+  { key: "EXCELLENT", max: 0.23, label: "Excellent", hint: "≤ 23 %" },
+  { key: "BON", max: 0.27, label: "Bon", hint: "23 à 27 %" },
+  { key: "SURVEILLER", max: 0.3, label: "À surveiller", hint: "27 à 30 %" },
+  { key: "OPTIMISER", max: 0.33, label: "À optimiser", hint: "30 à 33 %" },
+  { key: "CRITIQUE", max: Infinity, label: "Critique", hint: "> 33 %" },
+] as const;
+export type MatiereLevel = (typeof MATIERE_SCALE)[number]["key"] | "NA";
+
+/** Objectif : part matière moyenne pondérée sur l'ensemble des ventes. */
+export const MATIERE_OBJECTIF_MOYEN = 0.25;
+
+/** Gammes de cookies et objectifs de part matière (objectifs de gestion, non réglementaires). */
+export const GAMMES = {
+  CLASSIQUE: { label: "Classique", min: 0.2, target: 0.23, max: 0.25 },
+  GOURMAND: { label: "Gourmand", min: 0.23, target: 0.27, max: 0.3 },
+  SIGNATURE: { label: "Signature", min: 0.25, target: 0.3, max: 0.33 },
+} as const;
+export type Gamme = keyof typeof GAMMES;
+export const parseGamme = (v: string | null | undefined): Gamme | null => (v && v in GAMMES ? (v as Gamme) : null);
 export const INFLATION_ALERT = 0.05;
 export const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 export const round4 = (v: number) => Math.round((v + Number.EPSILON) * 10000) / 10000;

@@ -5,7 +5,7 @@ import { getCtx } from "@/lib/session";
 import { act, check, str, reqStr, num, reqNum, int, bool, list, UserError } from "@/lib/forms";
 import type { Database } from "@/types/database";
 import { loadCatalog } from "@/lib/data/catalog";
-import { buildBom, unitCogs, ddmToDays, parseCakeType, parseCakeFormat, parsePrepCategory, canContain, convertChildQuantity, KIND_LABELS, NON_CLASSE, type DdmUnit } from "@/lib/engine";
+import { buildBom, unitCogs, parseGamme, ddmToDays, parseCakeType, parseCakeFormat, parsePrepCategory, canContain, convertChildQuantity, KIND_LABELS, NON_CLASSE, type DdmUnit } from "@/lib/engine";
 
 type E = Database["public"]["Enums"];
 
@@ -367,13 +367,11 @@ export async function updateRecipeCommercial(f: FormData) {
     const { supabase, active } = await getCtx();
     const vat = reqNum(f, "vat_rate", "TVA");
     if (![5.5, 10, 20].includes(vat)) throw new UserError("TVA : 5,5 / 10 / 20 %");
-    const green = (num(f, "feu_green_max") ?? 28) / 100, orange = (num(f, "feu_orange_max") ?? 30) / 100;
-    if (!(green > 0) || orange < green || orange >= 1) throw new UserError("Seuils : 0 < vert ≤ orange < 100 %");
     const price = (k: string, l: string) => { const x = num(f, k); if (x != null && x < 0) throw new UserError(`${l} ≥ 0`); return x; };
     const v: Database["public"]["Tables"]["recipes"]["Update"] = {
-      vat_rate: vat, feu_green_max: green, feu_orange_max: orange,
-      daily_shop_forecast: int(f, "daily_shop_forecast") ?? 0, is_active: bool(f, "is_active"), notes: str(f, "notes"), updated_by: active.id,
+      vat_rate: vat, daily_shop_forecast: int(f, "daily_shop_forecast") ?? 0, is_active: bool(f, "is_active"), notes: str(f, "notes"), updated_by: active.id,
     };
+    if (f.has("gamme")) v.gamme = parseGamme(str(f, "gamme"));
     for (const [k, l] of [["price_ttc", "Prix boutique"], ["price_vending_ttc", "Prix distributeur"], ["price_showcase_ht", "Prix vitrine"], ["price_wholesale_ht", "Prix grossiste"]] as const) {
       if (f.has(k)) v[k] = price(k, l);
     }
@@ -381,7 +379,7 @@ export async function updateRecipeCommercial(f: FormData) {
     if (comp != null) { try { v.composition = JSON.parse(comp); } catch { throw new UserError("Composition : JSON invalide"); } }
     check(await supabase.from("recipes").update(v).eq("id", id), "Mise à jour");
     revalidatePath("/", "layout");
-    return "Prix et paramètres enregistrés — marges et feux recalculés";
+    return "Prix et paramètres enregistrés — marges et part matière recalculées";
   });
 }
 

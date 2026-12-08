@@ -178,3 +178,32 @@ export function costPerKg(bom: Bom, recipeId: string): number | null {
   const w = r ? unitWeightOf(r) : null;
   return w ? (unitCogs(bom, recipeId) / w) * 1000 : null;
 }
+
+/** Part emballages du coût d'une unité (récursif : emballages des sous-recettes inclus). */
+export function unitPackagingCost(bom: Bom, recipeId: string, memo = new Map<string, number>(), stack: string[] = []): number {
+  const cached = memo.get(recipeId);
+  if (cached !== undefined) return cached;
+  if (stack.includes(recipeId)) throw new BomError("Boucle de nomenclature");
+  const recipe = bom.recipes.get(recipeId);
+  if (!recipe) throw new BomError(`Recette inconnue : ${recipeId}`);
+  let batch = 0;
+  for (const it of bom.items.get(recipeId) ?? []) {
+    if (it.ingredient_id) {
+      const ing = bom.ingredients.get(it.ingredient_id);
+      if (ing?.kind === "EMBALLAGE") batch += ingredientLineCost(ing, Number(it.quantity));
+    } else if (it.child_recipe_id) batch += Number(it.quantity) * unitPackagingCost(bom, it.child_recipe_id, memo, [...stack, recipeId]);
+  }
+  const v = batch / effectiveYield(recipe);
+  memo.set(recipeId, v);
+  return v;
+}
+
+/** Coût par ingrédient (feuille) d'une unité de recette, perte incluse, trié décroissant. */
+export function ingredientContributions(bom: Bom, recipeId: string): { id: string; name: string; packaging: boolean; cost: number }[] {
+  const req = explode(bom, recipeId, 1);
+  return [...req.ingredients.entries()].map(([id, gross]) => {
+    const ing = bom.ingredients.get(id)!;
+    const perUnit = ing.purchase_unit === "PIECE" ? ing.unit_cost_ht : ing.unit_cost_ht / 1000;
+    return { id, name: ing.name, packaging: ing.kind === "EMBALLAGE", cost: gross * perUnit };
+  }).sort((a, b) => b.cost - a.cost);
+}

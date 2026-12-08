@@ -788,6 +788,7 @@ export type Database = {
           description: string | null
           feu_green_max: number
           feu_orange_max: number
+          gamme: string | null
           id: string
           is_active: boolean
           is_fictitious: boolean
@@ -831,6 +832,7 @@ export type Database = {
           description?: string | null
           feu_green_max?: number
           feu_orange_max?: number
+          gamme?: string | null
           id?: string
           is_active?: boolean
           is_fictitious?: boolean
@@ -873,6 +875,7 @@ export type Database = {
           description?: string | null
           feu_green_max?: number
           feu_orange_max?: number
+          gamme?: string | null
           id?: string
           is_active?: boolean
           is_fictitious?: boolean

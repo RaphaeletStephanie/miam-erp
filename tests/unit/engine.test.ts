@@ -66,9 +66,9 @@ describe("BOM & COGS", () => {
 });
 
 describe("Feu tricolore & inflation", () => {
-  it("seuils 28 % / 30 %", () => {
-    expect(feu(0.28)).toBe("VERT");
-    expect(feu(0.2801)).toBe("ORANGE");
+  it("seuils 27 % / 30 % (synthèse de l'échelle matière)", () => {
+    expect(feu(0.27)).toBe("VERT");
+    expect(feu(0.2701)).toBe("ORANGE");
     expect(feu(0.3)).toBe("ORANGE");
     expect(feu(0.3001)).toBe("ROUGE");
     expect(feu(null)).toBe("NA");

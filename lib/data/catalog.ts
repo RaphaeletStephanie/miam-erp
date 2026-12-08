@@ -1,5 +1,5 @@
 import "server-only";
-import { buildBom, excludeFictitious, unitCogs, recipeAllergens, channelFeux, worstFeu, inflationAlert, convertToEngineQuantity, convertChildQuantity, levelViolations, BomError, type Bom, type Feu, type ChannelKey, type LineUnit } from "@/lib/engine";
+import { buildBom, excludeFictitious, unitCogs, unitPackagingCost, parseGamme, type Gamme, recipeAllergens, channelFeux, worstFeu, inflationAlert, convertToEngineQuantity, convertChildQuantity, levelViolations, BomError, type Bom, type Feu, type MatiereLevel, type ChannelKey, type LineUnit } from "@/lib/engine";
 import type { Tables } from "@/types/database";
 import type { getCtx } from "@/lib/session";
 
@@ -9,8 +9,15 @@ export type Recipe = Tables<"recipes">;
 export type RecipeItem = Tables<"recipe_items">;
 
 export type RecipeView = Recipe & {
-  cogs: number | null; error: string | null; allergens: string[]; levelWarnings: string[];
-  feux: { channel: ChannelKey; priceHt: number; ratio: number | null; feu: Feu }[]; worst: Feu;
+  /** Coût de revient unitaire complet (matières + emballages). */
+  cogs: number | null;
+  /** Coût matière unitaire hors emballages : base de la part matière et des feux. */
+  materialCost: number | null; packagingCost: number | null;
+  /** Coût matière aux prix d'achat précédents (évolution), null si aucun prix n'a changé. */
+  materialCostPrev: number | null;
+  gammeKey: Gamme | null;
+  error: string | null; allergens: string[]; levelWarnings: string[];
+  feux: { channel: ChannelKey; priceHt: number; ratio: number | null; feu: Feu; level: MatiereLevel }[]; worst: Feu;
 };
 
 /** Référentiel complet + calculs temps réel (source unique de vérité).
@@ -43,18 +50,25 @@ export async function loadCatalog(supabase: Sb, opts: { withFictitious?: boolean
       return { recipe_id: x.recipe_id, ingredient_id: x.ingredient_id, child_recipe_id: null, quantity: conv.value ?? 0 };
     }),
   );
-  const memo = new Map<string, number>();
+  // Même nomenclature aux prix d'achat précédents (évolution du coût matière).
+  const priceChanged = ingredients.some((i) => i.previous_unit_cost_ht != null && Number(i.previous_unit_cost_ht) !== Number(i.unit_cost_ht));
+  const bomPrev = priceChanged ? { ...bom, ingredients: new Map([...bom.ingredients].map(([k, i]) => { const raw = ingByIdRaw.get(k); return [k, { ...i, unit_cost_ht: raw?.previous_unit_cost_ht != null ? Number(raw.previous_unit_cost_ht) : i.unit_cost_ht }]; })) } : null;
+  const memo = new Map<string, number>(), memoPack = new Map<string, number>(), memoPrev = new Map<string, number>(), memoPackPrev = new Map<string, number>();
   const views: RecipeView[] = recipes.map((r) => {
-    let cogs: number | null = null, error: string | null = null, allergens: string[] = [];
+    let cogs: number | null = null, pack: number | null = null, prev: number | null = null, error: string | null = null, allergens: string[] = [];
     try {
       cogs = unitCogs(bom, r.id, memo);
+      pack = unitPackagingCost(bom, r.id, memoPack);
+      if (bomPrev) prev = unitCogs(bomPrev, r.id, memoPrev) - unitPackagingCost(bomPrev, r.id, memoPackPrev);
       allergens = recipeAllergens(bom, r.id);
     } catch (e) {
       error = e instanceof BomError ? e.message : String(e);
     }
     const hasItems = (bom.items.get(r.id) ?? []).length > 0;
-    const feux = cogs != null && hasItems ? channelFeux(r, cogs) : [];
-    return { ...r, cogs: hasItems ? cogs : null, error, allergens, levelWarnings: levelViolations(bom, r.id), feux, worst: worstFeu(feux.map((f) => f.feu)) };
+    const material = cogs != null && pack != null ? cogs - pack : null;
+    const feux = material != null && hasItems ? channelFeux(r, material) : [];
+    const materialCostPrev = hasItems && prev != null && material != null && Math.abs(prev - material) > 1e-9 ? prev : null;
+    return { ...r, cogs: hasItems ? cogs : null, materialCost: hasItems ? material : null, packagingCost: hasItems ? pack : null, materialCostPrev, gammeKey: parseGamme(r.gamme), error, allergens, levelWarnings: levelViolations(bom, r.id), feux, worst: worstFeu(feux.map((f) => f.feu)) };
   });
   const byId = new Map(views.map((v) => [v.id, v]));
   const ingById = new Map(ingredients.map((i) => [i.id, i]));

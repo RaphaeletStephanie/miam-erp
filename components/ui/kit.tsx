@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ALLERGENS, ALLERGEN_LABEL, type Feu } from "@/lib/engine";
+import { ALLERGENS, ALLERGEN_LABEL, MATIERE_SCALE, type MatiereLevel } from "@/lib/engine/constants";
+import { matiereLevel, type Feu } from "@/lib/engine/margin";
 
 export const inputCls = "w-full rounded-md border border-bord bg-white px-2.5 py-1.5 text-sm focus:border-brun focus:outline-none focus:ring-1 focus:ring-brun";
 export const btnCls = "inline-flex items-center justify-center rounded-md bg-brun px-3.5 py-1.5 text-sm font-medium text-white hover:bg-brun-clair disabled:opacity-60";
@@ -64,8 +65,32 @@ export function Kpi({ label, value, hint, tone }: { label: string; value: ReactN
 
 const FEU_CLS: Record<Feu, string> = { VERT: "bg-green-100 text-green-800", ORANGE: "bg-amber-100 text-amber-900", ROUGE: "bg-red-100 text-red-800", NA: "bg-gray-100 text-gray-600" };
 const FEU_TXT: Record<Feu, string> = { VERT: "● Vert", ORANGE: "● Orange", ROUGE: "● Rouge", NA: "○ n/d" };
-export function FeuBadge({ feu, title }: { feu: Feu; title?: string }) {
+/** Feu de part matière. Avec `ratio`, affiche le niveau de l'échelle à 5 niveaux (Excellent → Critique). */
+export function FeuBadge({ feu, title, ratio }: { feu: Feu; title?: string; ratio?: number | null }) {
+  if (ratio !== undefined) return <MatiereBadge ratio={ratio} title={title} />;
   return <span title={title} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${FEU_CLS[feu]}`}>{FEU_TXT[feu]}</span>;
+}
+
+const LEVEL_CLS: Record<MatiereLevel, string> = {
+  EXCELLENT: "bg-green-600 text-white", BON: "bg-green-100 text-green-800", SURVEILLER: "bg-amber-100 text-amber-900",
+  OPTIMISER: "bg-red-100 text-red-800", CRITIQUE: "bg-red-700 text-white", NA: "bg-gray-100 text-gray-600",
+};
+const LEVEL_DOT: Record<MatiereLevel, string> = { EXCELLENT: "●", BON: "●", SURVEILLER: "●", OPTIMISER: "▲", CRITIQUE: "■", NA: "○" };
+export function MatiereBadge({ ratio, title, withPct = false }: { ratio: number | null | undefined; title?: string; withPct?: boolean }) {
+  const lvl = matiereLevel(ratio);
+  const s = MATIERE_SCALE.find((x) => x.key === lvl);
+  const p = ratio == null || !isFinite(ratio) ? "" : `${(ratio * 100).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+  return <span title={title ?? (s ? `Part matière ${p} · ${s.label} (${s.hint})` : "Part matière non calculable")} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${LEVEL_CLS[lvl]}`}>{LEVEL_DOT[lvl]} {withPct && p ? `${p} · ` : ""}{s?.label ?? "n/d"}</span>;
+}
+
+/** Info-bulle : « ⓘ » au survol ou au focus (clavier / tactile). */
+export function Tip({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <span tabIndex={0} className="group relative inline-flex cursor-help align-middle text-brun-clair outline-none" aria-label="Aide">
+      <span className="ml-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-current text-[9px] font-bold leading-none">i</span>
+      <span role="tooltip" className={`pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 rounded-md bg-brun px-2.5 py-1.5 text-left text-xs font-normal normal-case leading-snug tracking-normal text-white opacity-0 shadow-lg transition group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${wide ? "w-80" : "w-60"}`}>{children}</span>
+    </span>
+  );
 }
 
 export function Badge({ children, tone = "gray" }: { children: ReactNode; tone?: "gray" | "red" | "amber" | "green" | "brun" }) {

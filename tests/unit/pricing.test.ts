@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBom, unitCogs, channelDefs, toHt, fromHt, marginLine, minPriceHt, minStoredPrice, resellerMargin, ceil2, sheetLines, rawBatchWeight, weightCheck, feu } from "@/lib/engine";
+import { buildBom, unitCogs, unitPackagingCost, ingredientContributions, matiereLevel, targetRatio, gammeStatus, weightedMaterialRatio, channelFeux, inclusionShares, percentsIn, productAlerts, isEstimatedSupplier, channelDefs, toHt, fromHt, marginLine, minPriceHt, minStoredPrice, resellerMargin, ceil2, sheetLines, rawBatchWeight, weightCheck, feu } from "@/lib/engine";
 
 // Cookie Le Classique (jeu de données réaliste 07/12/2026) : pâton 2 463 g en 1 lot, 1 850 g utilisés + 550 g de pépites + emballages, 24 cookies, perte de fabrication 3 %.
 const bom = buildBom(
@@ -46,7 +46,7 @@ describe("prix par canal", () => {
     expect(minPriceHt(0.9, 0.28)).toBeCloseTo(3.2143, 3);
     const ttc = minStoredPrice(0.9, 0.28, "TTC", 5.5);
     expect(ttc).toBe(3.4);
-    expect(feu(0.9 / toHt(ttc, "TTC", 5.5), 0.28, 0.3)).toBe("VERT");
+    expect(feu(0.9 / toHt(ttc, "TTC", 5.5), 0.28, 0.3)).toBe("VERT"); // seuil explicite
     expect(minStoredPrice(0.9, 0.28, "HT", 5.5)).toBe(3.22);
     expect(ceil2(3.2)).toBe(3.2);
   });
@@ -82,5 +82,68 @@ describe("contrôle du poids", () => {
     expect(w.alert).toBe(true);
     expect(weightCheck(2400, 24, 9, 92)!.alert).toBe(false);
     expect(weightCheck(0, 24, 9, 95)).toBeNull();
+  });
+});
+
+describe("échelle matière, gammes et coût hors emballages", () => {
+  it("5 niveaux : 23 / 27 / 30 / 33 %", () => {
+    expect(matiereLevel(0.23)).toBe("EXCELLENT");
+    expect(matiereLevel(0.2301)).toBe("BON");
+    expect(matiereLevel(0.27)).toBe("BON");
+    expect(matiereLevel(0.29)).toBe("SURVEILLER");
+    expect(matiereLevel(0.33)).toBe("OPTIMISER");
+    expect(matiereLevel(0.3301)).toBe("CRITIQUE");
+    expect(matiereLevel(null)).toBe("NA");
+  });
+  it("objectif : cible haute de la gamme, sinon 25 %", () => {
+    expect(targetRatio("CLASSIQUE")).toBe(0.23);
+    expect(targetRatio(null)).toBe(0.25);
+    expect(gammeStatus(0.24, "CLASSIQUE")).toBe("TOLERE");
+    expect(gammeStatus(0.26, "CLASSIQUE")).toBe("HORS");
+    expect(gammeStatus(0.26, "GOURMAND")).toBe("CIBLE");
+    expect(gammeStatus(0.18, "CLASSIQUE")).toBe("SOUS");
+  });
+  it("coût matière = COGS − emballages ; contributions = COGS", () => {
+    const cogs = unitCogs(bom, "cookie"), pack = unitPackagingCost(bom, "cookie");
+    expect(pack).toBeCloseTo((24 * 0.09) / (24 * 0.97), 8);
+    const c = ingredientContributions(bom, "cookie");
+    expect(c.reduce((a, x) => a + x.cost, 0)).toBeCloseTo(cogs, 8);
+    expect(c[0].name).toBe("Pépites");
+    expect(c.filter((x) => x.packaging).reduce((a, x) => a + x.cost, 0)).toBeCloseTo(pack, 8);
+  });
+  it("COGS = lot ÷ unités vendables (24 × 97 %), pas ÷ 24", () => {
+    const lot = unitCogs(bom, "cookie") * 24 * 0.97;
+    expect(lot / 24).toBeLessThan(unitCogs(bom, "cookie"));
+    expect((lot / 24) / unitCogs(bom, "cookie")).toBeCloseTo(0.97, 8);
+  });
+  it("feux par canal sur le coût matière", () => {
+    const f = channelFeux({ kind: "PRODUIT_FINI", vat_rate: 5.5, price_ttc: 3.5, price_vending_ttc: null, price_showcase_ht: 2.46, price_wholesale_ht: null }, 0.775);
+    expect(f.find((x) => x.channel === "BOUTIQUE")?.level).toBe("BON");
+    expect(f.find((x) => x.channel === "REVENDEUR_VITRINE")?.level).toBe("OPTIMISER"); // 31,5 %
+  });
+  it("moyenne pondérée par les volumes", () => {
+    expect(weightedMaterialRatio([{ materialCost: 1, priceHt: 4, volume: 3 }, { materialCost: 1, priceHt: 2, volume: 1 }])).toBeCloseTo(4 / 14, 8);
+    expect(weightedMaterialRatio([])).toBeNull();
+  });
+});
+
+describe("alertes fiche produit", () => {
+  it("pourcentages cités et inclusions", () => {
+    expect(percentsIn("base vanille, 25 % de pépites noir 70 %")).toEqual([0.25]);
+    const shares = inclusionShares(sheetLines(bom, "cookie"), 2400);
+    expect(shares.find((s) => s.name === "Pépites")?.share).toBeCloseTo(550 / 2400, 8);
+  });
+  it("revendeurs critiques, poids, description, estimations", () => {
+    const a = productAlerts({
+      channels: [{ label: "Boutique", ratio: 0.234, priceHt: 3.3175, basis: "TTC", priceShown: 3.5 }, { label: "Grossiste", ratio: 0.352, priceHt: 2.2, basis: "HT", priceShown: 2.2 }, { label: "Vitrine", ratio: 0.315, priceHt: 2.46, basis: "HT", priceShown: 2.46 }],
+      gamme: { label: "Classique", max: 0.25 },
+      weight: { cooked: 91, unitWeight: 95, gap: 95 / 91 - 1, alert: true },
+      description: "25 % de pépites", inclusions: [{ name: "Pépites", share: 0.229 }],
+      estimated: ["Chocolat"], fictitious: [], incomplete: [], costChange: null, notes: "Hypothèse à valider", hasBom: true, hasPrice: true, sellable: true,
+    });
+    expect(a[0].level).toBe("CRITIQUE");
+    expect(a.map((x) => x.title)).toEqual(expect.arrayContaining(["Part matière à optimiser (30 à 33 %)", "Poids incohérent", "Description ≠ recette", "Prix d'achat estimés", "Hypothèse à valider"]));
+    expect(a.find((x) => x.title === "Description ≠ recette")?.detail).toContain("22,9 %");
+    expect(isEstimatedSupplier("Kaoka — estimation 12/2026, devis à obtenir")).toBe(true);
   });
 });

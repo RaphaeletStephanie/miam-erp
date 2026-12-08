@@ -34,7 +34,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                     <td className={tdNum}>{f.cogs == null ? <span className="text-xs text-amber-700">composition à définir</span> : eur(f.cogs)}</td>
                     <td className={tdNum}>{f.cogs == null ? "—" : finishedUnitsIn(cat.bom, f.id)}</td>
                     <td className={tdNum}>{pct(fx?.ratio ?? null)}</td>
-                    <td className={td}><FeuBadge feu={fx?.feu ?? "NA"} /></td>
+                    <td className={td}><FeuBadge feu={fx?.feu ?? "NA"} ratio={fx?.ratio ?? null} /></td>
                     <td className={td}><Allergens list={f.allergens} /></td>
                   </tr>
                 );
@@ -56,7 +56,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                     <td className={tdNum}>{eur(p.cogs)}</td>
                     {["BOUTIQUE", "DISTRIBUTEUR", "REVENDEUR_VITRINE", "REVENDEUR_GROSSISTE"].map((c) => {
                       const f = p.feux.find((x) => x.channel === c);
-                      return <td key={c} className={tdNum}>{f ? <span className="inline-flex items-center gap-1">{eur(f.priceHt)} <FeuBadge feu={f.feu} title={pct(f.ratio)} /></span> : "—"}</td>;
+                      return <td key={c} className={tdNum}>{f ? <span className="inline-flex items-center gap-1">{eur(f.priceHt)} <FeuBadge feu={f.feu} ratio={f.ratio} /></span> : "—"}</td>;
                     })}
                   </tr>
                 ))}
@@ -76,8 +76,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                     <td className={td}>{p.name}</td>
                     {resellers.map((s) => {
                       const price = resellerPriceHt(p, s.pricing_mode, s.discount_pct);
-                      const ratio = p.cogs == null ? null : materialRatio(p.cogs, price);
-                      return <td key={s.id} className={tdNum}>{price == null ? "—" : <span className="inline-flex items-center gap-1">{eur(price)} <FeuBadge feu={feu(ratio, p.feu_green_max, p.feu_orange_max)} title={pct(ratio)} /></span>}</td>;
+                      const ratio = p.materialCost == null ? null : materialRatio(p.materialCost, price);
+                      return <td key={s.id} className={tdNum}>{price == null ? "—" : <span className="inline-flex items-center gap-1">{eur(price)} <FeuBadge feu={feu(ratio)} ratio={ratio} /></span>}</td>;
                     })}
                   </tr>
                 ))}

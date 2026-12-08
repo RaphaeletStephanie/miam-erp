@@ -1,4 +1,4 @@
-import { FEU_DEFAULT, INFLATION_ALERT } from "./constants";
+import { FEU_DEFAULT, INFLATION_ALERT, MATIERE_SCALE, GAMMES, MATIERE_OBJECTIF_MOYEN, type MatiereLevel, type Gamme } from "./constants";
 
 export type Feu = "VERT" | "ORANGE" | "ROUGE" | "NA";
 
@@ -11,7 +11,7 @@ export function materialRatio(cogs: number, priceHt: number | null | undefined):
   return cogs / priceHt;
 }
 
-/** Feu tricolore : VERT ≤ 28 % ; ORANGE ]28 % ; 30 %] ; ROUGE > 30 %. */
+/** Feu tricolore (synthèse) : VERT ≤ 27 % ; ORANGE ]27 % ; 30 %] ; ROUGE > 30 %. */
 export function feu(ratio: number | null, green: number = FEU_DEFAULT.green, orange: number = FEU_DEFAULT.orange): Feu {
   if (ratio == null || !isFinite(ratio)) return "NA";
   const r = Math.round(ratio * 1e6) / 1e6;
@@ -48,13 +48,38 @@ export function channelPricesHt(r: PricedRecipe): Partial<Record<ChannelKey, num
   return out;
 }
 
-export function channelFeux(r: PricedRecipe, cogs: number): { channel: ChannelKey; priceHt: number; ratio: number | null; feu: Feu }[] {
-  const g = r.feu_green_max != null ? Number(r.feu_green_max) : undefined;
-  const o = r.feu_orange_max != null ? Number(r.feu_orange_max) : undefined;
+/** Niveau sur l'échelle matière à 5 niveaux (Excellent → Critique). */
+export function matiereLevel(ratio: number | null | undefined): MatiereLevel {
+  if (ratio == null || !isFinite(ratio)) return "NA";
+  const r = Math.round(ratio * 1e6) / 1e6;
+  return MATIERE_SCALE.find((s) => r <= s.max)?.key ?? "CRITIQUE";
+}
+
+/** Part matière cible d'une recette : cible haute de sa gamme, sinon objectif moyen (25 %). */
+export const targetRatio = (gamme: Gamme | null | undefined) => (gamme ? GAMMES[gamme].target : MATIERE_OBJECTIF_MOYEN);
+/** Position d'une part matière vs les objectifs de sa gamme. */
+export function gammeStatus(ratio: number | null | undefined, gamme: Gamme | null | undefined): "SOUS" | "CIBLE" | "TOLERE" | "HORS" | "NA" {
+  if (ratio == null || !isFinite(ratio) || !gamme) return "NA";
+  const g = GAMMES[gamme], r = Math.round(ratio * 1e6) / 1e6;
+  if (r < g.min) return "SOUS";
+  if (r <= g.target) return "CIBLE";
+  if (r <= g.max) return "TOLERE";
+  return "HORS";
+}
+
+/** Feux par canal, calculés sur le coût MATIÈRE (hors emballages) selon l'échelle globale. */
+export function channelFeux(r: PricedRecipe, materialCost: number): { channel: ChannelKey; priceHt: number; ratio: number | null; feu: Feu; level: MatiereLevel }[] {
   return (Object.entries(channelPricesHt(r)) as [ChannelKey, number][]).map(([channel, priceHt]) => {
-    const ratio = materialRatio(cogs, priceHt);
-    return { channel, priceHt, ratio, feu: feu(ratio, g, o) };
+    const ratio = materialRatio(materialCost, priceHt);
+    return { channel, priceHt, ratio, feu: feu(ratio), level: matiereLevel(ratio) };
   });
+}
+
+/** Part matière moyenne pondérée : Σ coût matière × volume ÷ Σ prix HT × volume. */
+export function weightedMaterialRatio(rows: { materialCost: number; priceHt: number; volume: number }[]): number | null {
+  let c = 0, p = 0;
+  for (const x of rows) if (x.volume > 0 && x.priceHt > 0) { c += x.materialCost * x.volume; p += x.priceHt * x.volume; }
+  return p > 0 ? c / p : null;
 }
 
 /** Prix HT revendeur appliqué à un point de vente (mode vitrine/grossiste + remise %). */

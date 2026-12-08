@@ -3,8 +3,8 @@ import { getCtx } from "@/lib/session";
 import { loadCatalog, type RecipeView } from "@/lib/data/catalog";
 import { loadRepriseQueue } from "@/lib/data/reprise";
 import { eur, pct, label, nb } from "@/lib/format";
-import { PageHeader, Flash, Card, Allergens, FeuBadge, Empty, btnGhost, btnCls, Badge, th, td, tdNum, spGet, type SP } from "@/components/ui/kit";
-import { filterSortCakes, cakeTypeLabel, cakeFormatLabel, costPerKg, unitWeightOf, prepCategoryLabel, KIND_LABELS, PRODUCTION_LEVELS, type CakeSortKey, type RecipeKind } from "@/lib/engine";
+import { PageHeader, Flash, Card, Allergens, FeuBadge, MatiereBadge, Tip, Empty, btnGhost, btnCls, Badge, th, td, tdNum, spGet, type SP } from "@/components/ui/kit";
+import { weightedMaterialRatio, MATIERE_OBJECTIF_MOYEN, filterSortCakes, cakeTypeLabel, cakeFormatLabel, costPerKg, unitWeightOf, prepCategoryLabel, KIND_LABELS, PRODUCTION_LEVELS, type CakeSortKey, type RecipeKind } from "@/lib/engine";
 import { CakeFilters } from "./cake-filters";
 import { BulkForm } from "./bulk-form";
 import { createRecipeSheet, bulkRecipes } from "../actions";
@@ -47,6 +47,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     const dir = cur && f.dir !== "desc" ? "desc" : "asc";
     return <th className={th + extra}><Link href={href({ sort: key, dir })} scroll={false} className="hover:underline">{text}{cur ? (f.dir === "desc" ? " ▼" : " ▲") : ""}</Link></th>;
   };
+  // Part matière moyenne pondérée par les prévisions boutique (produits réels actifs uniquement).
+  const weighted = cat.recipes.filter((r) => r.is_active && !r.is_fictitious && (r.kind === "PRODUIT_FINI" || r.kind === "COFFRET") && r.materialCost != null)
+    .map((r) => ({ r, f: r.feux.find((x) => x.channel === "BOUTIQUE") })).filter((x) => x.f && x.r.daily_shop_forecast > 0);
+  const avg = weightedMaterialRatio(weighted.map(({ r, f }) => ({ materialCost: r.materialCost ?? 0, priceHt: f!.priceHt, volume: r.daily_shop_forecast })));
   const usedCount = new Map<string, number>();
   for (const it of cat.items) if (it.child_recipe_id) usedCount.set(it.child_recipe_id, (usedCount.get(it.child_recipe_id) ?? 0) + 1);
   const blocked = (spGet(sp, "blocked") ?? "").split(",").map((id) => cat.byId.get(id)).filter((r): r is RecipeView => !!r);
@@ -73,6 +77,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       </PageHeader>
       <RefTabs current="/referentiel/recettes" />
       <Flash sp={sp} />
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-bord bg-white px-4 py-3 text-sm shadow-sm">
+        <span className="font-medium text-brun">Part matière moyenne pondérée <Tip wide>Σ coût matière (hors emballages) × prévision boutique / jour ÷ Σ prix boutique HT × prévision. Produits réels actifs ayant un prix boutique et une prévision &gt; 0. Objectif MIAM : {pct(MATIERE_OBJECTIF_MOYEN, 0)}. La marge matière n&apos;est pas le bénéfice : emballages, salaires, charges, énergie, loyer et frais commerciaux restent à financer.</Tip></span>
+        {avg == null ? <span className="text-brun-clair">non calculable (prix boutique ou prévisions manquants)</span> : <>
+          <span className="text-lg font-semibold tabular-nums">{pct(avg)}</span><MatiereBadge ratio={avg} />
+          <span className={avg <= MATIERE_OBJECTIF_MOYEN ? "text-green-700" : "text-red-700"}>{avg <= MATIERE_OBJECTIF_MOYEN ? "≤" : ">"} objectif {pct(MATIERE_OBJECTIF_MOYEN, 0)}</span>
+          <span className="text-xs text-brun-clair">sur {weighted.length} produit(s)</span>
+        </>}
+      </div>
       {blocked.length > 0 && (
         <Card className="mb-4 border-amber-300 bg-amber-50" title={`${blocked.length} recette(s) non supprimée(s)`}>
           <p className="mb-2 text-sm">{blocked.map((r) => r.name).join(", ")} — utilisée(s) ailleurs ou liée(s) à l&apos;historique. Vous pouvez les archiver : elles disparaissent des listes de production et de vente sans perdre l&apos;historique.</p>
@@ -124,7 +136,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                               <td className={tdNum}>{r.cogs == null ? <span className="text-xs text-brun-clair">nomenclature vide</span> : eur(r.cogs, 4)}</td>
                               {inter
                                 ? <><td className={tdNum}>{perKg == null ? "—" : eur(perKg, 2)}</td><td className={tdNum}>{usedCount.get(r.id) ?? 0}</td></>
-                                : <td className={td}><div className="flex flex-wrap gap-1">{r.feux.length ? r.feux.map((x) => <span key={x.channel} className="text-xs">{label(x.channel)} <FeuBadge feu={x.feu} title={pct(x.ratio)} /></span>) : <span className="text-xs text-brun-clair">{k === "KIT_ATELIER" ? "non vendu seul" : "prix non fixé"}</span>}</div></td>}
+                                : <td className={td}><div className="flex flex-wrap gap-1">{r.feux.length ? r.feux.map((x) => <span key={x.channel} className="text-xs">{label(x.channel)} <FeuBadge feu={x.feu} ratio={x.ratio} /></span>) : <span className="text-xs text-brun-clair">{k === "KIT_ATELIER" ? "non vendu seul" : "prix non fixé"}</span>}</div></td>}
                               <td className={td}><Allergens list={r.allergens} /></td>
                             </tr>
                           );
