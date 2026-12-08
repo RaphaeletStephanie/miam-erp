@@ -31,6 +31,7 @@ export async function loadBp(supabase: Sb, scenarioId?: string | null) {
   const priced = cat.recipes.filter((r) => r.is_active && r.cogs != null);
   const channelAvg: Record<Lever, { price: number; ratio: number } | null> = {
     COMPTOIR: avg(priced.filter((r) => r.price_ttc != null && r.kind !== "ABONNEMENT").map((r) => ({ price: htFromTtc(r.price_ttc!, r.vat_rate), cogs: r.cogs!, w: r.daily_shop_forecast }))),
+    VENTE_EN_LIGNE: avg(priced.filter((r) => r.price_ttc != null && r.kind === "COFFRET").map((r) => ({ price: htFromTtc(r.price_ttc!, r.vat_rate), cogs: r.cogs!, w: 1 }))),
     ABONNEMENT: avg(priced.filter((r) => r.kind === "ABONNEMENT" && r.price_ttc != null).map((r) => ({ price: htFromTtc(r.price_ttc!, r.vat_rate), cogs: r.cogs!, w: 1 }))),
     DISTRIBUTEUR: avg(priced.filter((r) => r.price_vending_ttc != null).map((r) => ({ price: htFromTtc(r.price_vending_ttc!, r.vat_rate), cogs: r.cogs!, w: 1 }))),
     REVENDEUR: avg(priced.filter((r) => r.price_wholesale_ht != null).map((r) => ({ price: r.price_wholesale_ht!, cogs: r.cogs!, w: 1 }))),
@@ -58,7 +59,7 @@ export async function loadBp(supabase: Sb, scenarioId?: string | null) {
     const ups = a.units_per_sale !== 1 || !r ? a.units_per_sale : finishedUnitsIn(cat.bom, r.id) || 1;
     return {
       id: a.id, source, lever: a.lever, label: a.label, start_month: a.start_month, volume_start: a.volume_start, volume_target: a.volume_target, ramp_months: a.ramp_months,
-      monthly_factor: a.monthly_factor, unit_price_ht: price ?? 0, cogs_ratio: ratio ?? 0, units_per_sale: ups, vat_rate: a.vat_rate,
+      monthly_factor: a.monthly_factor, unit_price_ht: price ?? 0, cogs_ratio: ratio ?? 0, units_per_sale: ups, vat_rate: a.vat_rate, extra_cost_per_sale_ht: Number(a.extra_cost_per_sale_ht ?? 0),
       payment_delay_days: a.payment_delay_days, rationale: a.rationale, monthly_override: Array.isArray(a.monthly_override) ? (a.monthly_override as (number | null)[]) : null,
     };
   });

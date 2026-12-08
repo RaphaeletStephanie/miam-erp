@@ -36,6 +36,7 @@ export const HELP = {
   ramp_months: "Montée en charge : nombre de mois pour passer du volume de départ au volume de croisière, en progression régulière. Ex. : départ 6/jour, croisière 15/jour, 24 mois → environ +0,4/jour chaque mois, 15/jour atteint 2 ans après le démarrage. Plus il est long, plus le scénario est prudent.",
   monthly_factor: "Transforme le volume en ventes du mois. Volume par jour → jours ouvrés (22) ; abonnés hebdomadaires → 4,33 livraisons ; abonnés mensuels, séances par mois → 1 ; revendeurs → cookies livrés par point et par mois.",
   unit_price_ht: "Prix de vente hors taxes d'une vente. Vide = prix du Référentiel. Rappel : prix TTC ÷ 1,055 pour la TVA à 5,5 %.",
+  extra_cost: "Coût HT par vente qui s'ajoute à la matière : expédition non refacturée, carton d'envoi, calage… Compté dans les achats consommés. 0 pour les ventes au comptoir.",
   cogs: "Coût matière (ingrédients + emballages) en % du prix HT. Vide = coût de revient calculé dans le Référentiel. Objectif M.I.A.M. : 25 % en moyenne.",
   units_per_sale: "Nombre de cookies contenus dans une vente (coffret de 8 = 8). Sert uniquement au contrôle de capacité de production.",
   vat_rate: "TVA collectée : 5,5 % pour les produits alimentaires à emporter ; 10 % sur place ; 20 % pour les prestations (ateliers, selon le cas : à valider).",

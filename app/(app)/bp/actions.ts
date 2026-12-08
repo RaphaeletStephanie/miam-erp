@@ -86,7 +86,7 @@ export async function saveAssumption(f: FormData) {
       scenario_id: sid, lever: reqStr(f, "lever") as E["bp_lever"], label: reqStr(f, "label", "Libellé"), recipe_id: str(f, "recipe_id"),
       start_month: int(f, "start_month") ?? 1, volume_start: reqNum(f, "volume_start", "Volume départ"), volume_target: reqNum(f, "volume_target", "Volume cible"),
       ramp_months: int(f, "ramp_months") ?? 12, monthly_factor: num(f, "monthly_factor") ?? 1, unit_price_ht: num(f, "unit_price_ht"), cogs_ratio: num(f, "cogs_pct") == null ? null : num(f, "cogs_pct")! / 100,
-      units_per_sale: num(f, "units_per_sale") ?? 1, vat_rate: num(f, "vat_rate") ?? 5.5, payment_delay_days: int(f, "payment_delay_days") ?? 0, monthly_override: mo, rationale: str(f, "rationale"),
+      units_per_sale: num(f, "units_per_sale") ?? 1, extra_cost_per_sale_ht: num(f, "extra_cost_per_sale_ht") ?? 0, vat_rate: num(f, "vat_rate") ?? 5.5, payment_delay_days: int(f, "payment_delay_days") ?? 0, monthly_override: mo, rationale: str(f, "rationale"),
     };
     if (id) check(await supabase.from("bp_assumptions").update(v).eq("id", id), "Hypothèse");
     else check(await supabase.from("bp_assumptions").insert(v), "Hypothèse");

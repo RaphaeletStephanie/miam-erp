@@ -5,14 +5,14 @@
 import { round2 } from "./constants";
 import { dailyCookieCapacity, type CapacityEquipment } from "./capacity";
 
-export type Lever = "COMPTOIR" | "ABONNEMENT" | "DISTRIBUTEUR" | "REVENDEUR" | "ATELIER_B2C" | "ATELIER_B2G";
+export type Lever = "COMPTOIR" | "VENTE_EN_LIGNE" | "ABONNEMENT" | "DISTRIBUTEUR" | "REVENDEUR" | "ATELIER_B2C" | "ATELIER_B2G";
 export const LEVER_LABEL: Record<Lever, string> = {
-  COMPTOIR: "Boutique / comptoir", ABONNEMENT: "Abonnements goûters", DISTRIBUTEUR: "Distributeurs & casiers",
+  COMPTOIR: "Boutique / comptoir", VENTE_EN_LIGNE: "Vente en ligne", ABONNEMENT: "Abonnements goûters", DISTRIBUTEUR: "Distributeurs & casiers",
   REVENDEUR: "Revendeurs B2B", ATELIER_B2C: "Ateliers B2C", ATELIER_B2G: "Ateliers scolaires B2G",
 };
 /** Unité de volume de chaque levier (pour le point mort). */
 export const LEVER_UNIT: Record<Lever, string> = {
-  COMPTOIR: "ventes / jour", ABONNEMENT: "abonnés actifs", DISTRIBUTEUR: "machines actives",
+  COMPTOIR: "ventes / jour", VENTE_EN_LIGNE: "commandes / jour", ABONNEMENT: "abonnés actifs", DISTRIBUTEUR: "machines actives",
   REVENDEUR: "points de vente", ATELIER_B2C: "ateliers / mois", ATELIER_B2G: "séances / mois",
 };
 
@@ -42,6 +42,7 @@ export function normalizeSettings(s: Partial<BpSettings> | null | undefined): Bp
 export type BpAssumption = {
   lever: Lever; label: string; start_month: number; volume_start: number; volume_target: number; ramp_months: number;
   monthly_factor: number; unit_price_ht: number; cogs_ratio: number; units_per_sale: number; vat_rate: number;
+  /** Coût variable HT par vente hors matière (expédition…) */ extra_cost_per_sale_ht?: number;
   payment_delay_days: number; monthly_override?: (number | null)[] | null; rationale?: string | null;
 };
 /** `yearly_amounts[y]` (optionnel) = montant mensuel de l'année y+1 ; prioritaire sur montant × hausse annuelle. */
@@ -172,15 +173,16 @@ export function runBp(input: BpInput) {
   for (let m = 1; m <= H; m++) {
     const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + m - 1, 1));
     const season = s.seasonality[d.getUTCMonth()] ?? 1;
-    const revenue = { COMPTOIR: 0, ABONNEMENT: 0, DISTRIBUTEUR: 0, REVENDEUR: 0, ATELIER_B2C: 0, ATELIER_B2G: 0 } as Record<Lever, number>;
+    const revenue = { COMPTOIR: 0, VENTE_EN_LIGNE: 0, ABONNEMENT: 0, DISTRIBUTEUR: 0, REVENDEUR: 0, ATELIER_B2C: 0, ATELIER_B2G: 0 } as Record<Lever, number>;
     let cogs = 0, vatCollected = 0, units = 0;
     for (const [ai, a] of input.assumptions.entries()) {
       const sales = volumeAt(a, m) * a.monthly_factor * season;
       const rev = sales * a.unit_price_ht;
       const SL = salesLines[ai].byYear[Math.floor((m - 1) / 12)];
-      SL.sales += sales; SL.revenue += rev; SL.cogs += rev * a.cogs_ratio; SL.volumeSum += volumeAt(a, m); SL.months++;
+      SL.sales += sales; SL.revenue += rev; const lineCogs = rev * a.cogs_ratio + sales * (a.extra_cost_per_sale_ht ?? 0);
+      SL.cogs += lineCogs; SL.volumeSum += volumeAt(a, m); SL.months++;
       revenue[a.lever] += rev;
-      cogs += rev * a.cogs_ratio;
+      cogs += lineCogs;
       if (a.lever !== "ATELIER_B2C" && a.lever !== "ATELIER_B2G") units += sales * a.units_per_sale;
       const vat = (rev * a.vat_rate) / 100;
       vatCollected += vat;

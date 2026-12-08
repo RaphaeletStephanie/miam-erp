@@ -19,6 +19,7 @@ export type Database = {
         Row: {
           rationale: string | null
           cogs_ratio: number | null
+          extra_cost_per_sale_ht: number
           created_at: string
           id: string
           label: string
@@ -41,6 +42,7 @@ export type Database = {
         Insert: {
           rationale?: string | null
           cogs_ratio?: number | null
+          extra_cost_per_sale_ht?: number
           created_at?: string
           id?: string
           label: string
@@ -62,6 +64,7 @@ export type Database = {
         Update: {
           rationale?: string | null
           cogs_ratio?: number | null
+          extra_cost_per_sale_ht?: number
           created_at?: string
           id?: string
           label?: string
@@ -1406,6 +1409,7 @@ export type Database = {
       audience_type: "B2C" | "B2G"
       bp_lever:
         | "COMPTOIR"
+        | "VENTE_EN_LIGNE"
         | "ABONNEMENT"
         | "DISTRIBUTEUR"
         | "REVENDEUR"
@@ -1647,6 +1651,7 @@ export const Constants = {
       audience_type: ["B2C", "B2G"],
       bp_lever: [
         "COMPTOIR",
+        "VENTE_EN_LIGNE",
         "ABONNEMENT",
         "DISTRIBUTEUR",
         "REVENDEUR",

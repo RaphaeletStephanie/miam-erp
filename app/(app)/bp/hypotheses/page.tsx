@@ -41,6 +41,7 @@ function AssumptionForm({ a, ctx, sellable, workingDays }: { a?: Tables<"bp_assu
       <FT label="Multiplicateur mensuel" help={HELP.monthly_factor}><input name="monthly_factor" inputMode="decimal" defaultValue={a?.monthly_factor ?? workingDays} className={inputCls} /></FT>
       <FT label="Prix HT d'une vente (vide = Référentiel)" help={HELP.unit_price_ht}><input name="unit_price_ht" inputMode="decimal" defaultValue={a?.unit_price_ht ?? ""} className={inputCls} /></FT>
       <FT label="Coût matière % (vide = Référentiel)" help={HELP.cogs}><input name="cogs_pct" inputMode="decimal" defaultValue={a?.cogs_ratio == null ? "" : nb(a.cogs_ratio * 100)} className={inputCls} /></FT>
+      <FT label="Coût variable / vente HT (expédition…)" help={HELP.extra_cost}><input name="extra_cost_per_sale_ht" inputMode="decimal" defaultValue={a?.extra_cost_per_sale_ht ?? 0} className={inputCls} /></FT>
       <FT label="Cookies par vente" help={HELP.units_per_sale}><input name="units_per_sale" inputMode="decimal" defaultValue={a?.units_per_sale ?? 1} className={inputCls} /></FT>
       <FT label="TVA %" help={HELP.vat_rate}><select name="vat_rate" defaultValue={String(a?.vat_rate ?? 5.5)} className={inputCls}><Options items={[["5.5", "5,5"], ["10", "10"], ["20", "20"]]} /></select></FT>
       <FT label="Délai d'encaissement (jours)" help={HELP.payment_delay}><input name="payment_delay_days" inputMode="numeric" defaultValue={a?.payment_delay_days ?? 0} className={inputCls} /></FT>
