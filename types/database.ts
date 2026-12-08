@@ -1316,6 +1316,12 @@ export type Database = {
           max_participants: number
           name: string
           oven_minutes: number
+          prep_minutes: number
+          staff_count: number
+          labor_rate_ht: number
+          oven_cost_per_hour_ht: number
+          session_cost_ht: number
+          overhead_per_session_ht: number
           price_ht: number
           pricing: Database["public"]["Enums"]["workshop_pricing"]
           required_equipment_ids: string[]
@@ -1333,6 +1339,12 @@ export type Database = {
           max_participants: number
           name: string
           oven_minutes?: number
+          prep_minutes?: number
+          staff_count?: number
+          labor_rate_ht?: number
+          oven_cost_per_hour_ht?: number
+          session_cost_ht?: number
+          overhead_per_session_ht?: number
           price_ht?: number
           pricing?: Database["public"]["Enums"]["workshop_pricing"]
           required_equipment_ids?: string[]
@@ -1349,6 +1361,12 @@ export type Database = {
           max_participants?: number
           name?: string
           oven_minutes?: number
+          prep_minutes?: number
+          staff_count?: number
+          labor_rate_ht?: number
+          oven_cost_per_hour_ht?: number
+          session_cost_ht?: number
+          overhead_per_session_ht?: number
           price_ht?: number
           pricing?: Database["public"]["Enums"]["workshop_pricing"]
           required_equipment_ids?: string[]

@@ -16,3 +16,4 @@ export * from "./levels";
 export * from "./losses";
 export * from "./pricing";
 export * from "./substitutes";
+export * from "./workshop";

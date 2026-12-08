@@ -1,4 +1,8 @@
 # Changelog
+## 1.2.0 — 2026-12-08
+- **Rentabilité des ateliers** (migration `014_rentabilite_ateliers`, à appliquer) : temps hors séance, animateurs, coût horaire, énergie four / h, frais fixes de séance, quote-part de charges fixes.
+- Règle (Raphaël) : rentabilité toujours calculée à l'effectif maximum de la fiche ; un groupe plus petit ne change pas un forfait, il économise kits et consommables.
+- Moteur `lib/engine/workshop.ts` (`workshopProfit`, testé) ; écran `/ventes/ateliers/[id]` : indicateurs, détail par poste, « et si » prix / effectif, résultat selon l'effectif, données manquantes signalées.
 ## 1.1.0 — 2026-12-07
 - **3 niveaux de production** (migration `009_niveaux_production`, appliquée) : N1 Pâtes & pâtons (`PATON`), N2 Préparations & composants (`COMPOSANT`, nouveau), N3 Produits finis (`PRODUIT_FINI`) ; coffrets / abonnements / kits = offres hors niveaux. Règle de nomenclature : N1 ← MP ; N2 ← MP, N1, N2 ; N3 ← MP, N1, N2 ; offres ← N1, N2, N3, coffrets (contrôlée à l'ajout, dans le générateur et signalée ⚠ si une recette existante la viole).
 - Recettes : sous-catégorie N1 / N2 (`prep_category`), poids du lot (`yield_weight_g`), perte de fabrication (`process_loss_pct`, réduit le rendement réel), DDM surgelé (`shelf_life_frozen_days`). Sous-recettes saisissables en unités, g ou kg (`recipe_items.unit`).

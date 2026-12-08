@@ -238,13 +238,16 @@ export async function cancelDoc(f: FormData) {
 // ---------------- ATELIERS ----------------
 export async function saveWorkshop(f: FormData) {
   const id = str(f, "id");
-  await act("/ventes/ateliers", async () => {
+  const back = str(f, "back");
+  await act(back && /^\/ventes\/ateliers\/[0-9a-f-]+$/.test(back) ? back : "/ventes/ateliers", async () => {
     const { supabase } = await getCtx();
     const v = {
       name: reqStr(f, "name", "Nom"), audience_type: reqStr(f, "audience_type") as E["audience_type"], pricing: (str(f, "pricing") ?? "PAR_PERSONNE") as E["workshop_pricing"],
       price_ht: reqNum(f, "price_ht", "Prix HT"), max_participants: int(f, "max_participants") ?? 10, duration_minutes: int(f, "duration_minutes") ?? 120,
       oven_minutes: int(f, "oven_minutes") ?? 0, kit_recipe_id: str(f, "kit_recipe_id"), kit_extra_cost_ht: num(f, "kit_extra_cost_ht") ?? 0,
       required_equipment_ids: list(f, "required_equipment_ids"), description: str(f, "description"),
+      prep_minutes: int(f, "prep_minutes") ?? 0, staff_count: int(f, "staff_count") ?? 1, labor_rate_ht: num(f, "labor_rate_ht") ?? 0,
+      oven_cost_per_hour_ht: num(f, "oven_cost_per_hour_ht") ?? 0, session_cost_ht: num(f, "session_cost_ht") ?? 0, overhead_per_session_ht: num(f, "overhead_per_session_ht") ?? 0,
     };
     if (id) check(await supabase.from("workshops").update(v).eq("id", id), "Mise à jour");
     else check(await supabase.from("workshops").insert(v), "Création");
