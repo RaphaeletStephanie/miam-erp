@@ -26,7 +26,7 @@ export const LABELS: Record<string, string> = {
   EMPORTER: "À emporter", SUR_PLACE: "Sur place", LABO_PRODUCTION: "Labo & production", VENTES_PILOTAGE: "Ventes & pilotage",
   PESSIMISTE: "Pessimiste", REALISTE: "Réaliste", OPTIMISTE: "Optimiste", PLAN_A: "Plan A", PLAN_B: "Plan B",
   COMPTOIR: "Boutique / comptoir", APPORT: "Apport", PRET_HONNEUR: "Prêt d'honneur", EMPRUNT_BANCAIRE: "Emprunt bancaire", SUBVENTION: "Subvention",
-  LOYER: "Loyer", ENERGIE: "Énergie", ASSURANCE: "Assurance", HONORAIRES: "Honoraires", MARKETING: "Marketing", TELECOM: "Télécom", ENTRETIEN: "Entretien", REMUNERATION_GERANT: "Rémunération co-gérants", SALAIRE: "Salaires",
+  LOYER: "Loyer", ENERGIE: "Énergie", ASSURANCE: "Assurance", HONORAIRES: "Honoraires", MARKETING: "Marketing", TELECOM: "Télécom", ENTRETIEN: "Entretien", REMUNERATION_GERANT: "Rémunération dirigeante", SALAIRE: "Salaires",
   REVENDEUR_VITRINE: "Revendeur (vitrine)", REVENDEUR_GROSSISTE: "Revendeur (grossiste)",
 };
 export const label = (k: string | null | undefined) => (k ? (LABELS[k] ?? k) : "—");

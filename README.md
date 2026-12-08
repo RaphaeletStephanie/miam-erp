@@ -13,7 +13,7 @@ npm test && npm run lint && npx tsc --noEmit && npm run build
 ## Base Supabase
 Projet « Raphaël & Stéphanie Project » (`prgcwjxptyskcmhmujxz`). Migrations versionnées dans `supabase/migrations/` (001 à 004, appliquées) ; amorçage `supabase/seed.sql` (appliqué : 2 profils, boutique, 4 équipements à compléter, 6 formules d'abonnements, 3 scénarios BP).
 
-**Accès** : RLS « co-gérants » — seul un utilisateur Supabase Auth dont l'e-mail correspond à un `profiles.email` voit les données. Créer les 2 comptes : Supabase › Authentication › Users › *Add user* (e-mails des profils), puis désactiver les inscriptions publiques (Authentication › Sign In / Providers › *Allow new users to sign up* : off).
+**Accès** : RLS « associés » (fonction `is_co_gerant`) — seul un utilisateur Supabase Auth dont l'e-mail correspond à un `profiles.email` voit les données. Créer les 2 comptes : Supabase › Authentication › Users › *Add user* (e-mails des profils), puis désactiver les inscriptions publiques (Authentication › Sign In / Providers › *Allow new users to sign up* : off).
 
 ## Déploiement Vercel
 Importer le dépôt `RaphaeletStephanie/miam-erp`, variables `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.

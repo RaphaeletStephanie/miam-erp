@@ -147,3 +147,18 @@ describe("alertes fiche produit", () => {
     expect(isEstimatedSupplier("Kaoka — estimation 12/2026, devis à obtenir")).toBe(true);
   });
 });
+
+describe("prix de gamme (boutique + distributeur)", () => {
+  it("Classique 2,50 € · Gourmand 3,00 € · Signature 3,50 € TTC", async () => {
+    const { GAMMES } = await import("@/lib/engine");
+    expect([GAMMES.CLASSIQUE.priceTtc, GAMMES.GOURMAND.priceTtc, GAMMES.SIGNATURE.priceTtc]).toEqual([2.5, 3, 3.5]);
+    expect(channelDefs("PRODUIT_FINI").filter((d) => d.gammePriced).map((d) => d.field)).toEqual(["price_ttc", "price_vending_ttc"]);
+  });
+  it("alerte si un canal s'écarte du prix de gamme", () => {
+    const base = { channels: [], gamme: null, weight: null, description: null, inclusions: [], estimated: [], fictitious: [], incomplete: [], costChange: null, notes: null, hasBom: true, hasPrice: true, sellable: true };
+    const off = productAlerts({ ...base, gammePrice: { label: "Classique", priceTtc: 2.5, channels: [{ label: "Boutique", ttc: 2.5 }, { label: "Distributeur", ttc: 3.8 }] } });
+    expect(off.map((a) => a.title)).toContain("Prix différent du prix de gamme Classique (2,50 € TTC)");
+    const ok = productAlerts({ ...base, gammePrice: { label: "Classique", priceTtc: 2.5, channels: [{ label: "Boutique", ttc: 2.5 }, { label: "Distributeur", ttc: 2.5 }] } });
+    expect(ok.length).toBe(0);
+  });
+});

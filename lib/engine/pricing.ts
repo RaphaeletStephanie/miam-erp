@@ -8,14 +8,14 @@ export { round2 };
 export const ceil2 = (x: number) => Math.ceil(Math.round(x * 1e6) / 1e4) / 100;
 
 export type PriceBasis = "HT" | "TTC";
-export type ChannelDef = { key: "BOUTIQUE" | "DISTRIBUTEUR" | "REVENDEUR_VITRINE" | "REVENDEUR_GROSSISTE" | "ABONNEMENT"; field: "price_ttc" | "price_vending_ttc" | "price_showcase_ht" | "price_wholesale_ht"; basis: PriceBasis; label: string; reseller: boolean };
+export type ChannelDef = { key: "BOUTIQUE" | "DISTRIBUTEUR" | "REVENDEUR_VITRINE" | "REVENDEUR_GROSSISTE" | "ABONNEMENT"; field: "price_ttc" | "price_vending_ttc" | "price_showcase_ht" | "price_wholesale_ht"; basis: PriceBasis; label: string; reseller: boolean; gammePriced?: boolean };
 
 /** Canaux tarifaires d'une recette et colonne de référence stockée (TTC pour la vente directe, HT pour les revendeurs). */
 export function channelDefs(kind: string): ChannelDef[] {
   if (kind === "ABONNEMENT") return [{ key: "ABONNEMENT", field: "price_ttc", basis: "TTC", label: "Formule (prix par box)", reseller: false }];
   return [
-    { key: "BOUTIQUE", field: "price_ttc", basis: "TTC", label: kind === "COFFRET" ? "Boutique / en ligne" : "Boutique", reseller: false },
-    { key: "DISTRIBUTEUR", field: "price_vending_ttc", basis: "TTC", label: "Distributeur automatique", reseller: false },
+    { key: "BOUTIQUE", field: "price_ttc", basis: "TTC", label: "Boutique (physique et en ligne)", reseller: false, gammePriced: kind === "PRODUIT_FINI" },
+    { key: "DISTRIBUTEUR", field: "price_vending_ttc", basis: "TTC", label: "Distributeur automatique", reseller: false, gammePriced: kind === "PRODUIT_FINI" },
     { key: "REVENDEUR_VITRINE", field: "price_showcase_ht", basis: "HT", label: "Revendeur (vitrine)", reseller: true },
     { key: "REVENDEUR_GROSSISTE", field: "price_wholesale_ht", basis: "HT", label: "Revendeur (grossiste)", reseller: true },
   ];
@@ -126,6 +126,8 @@ export function productAlerts(x: {
   costChange: number | null;
   notes: string | null;
   hasBom: boolean; hasPrice: boolean; sellable: boolean;
+  /** Prix TTC fixé par la gamme et prix TTC actuels des canaux concernés. */
+  gammePrice?: { label: string; priceTtc: number; channels: { label: string; ttc: number | null }[] } | null;
 }): ProductAlert[] {
   const out: ProductAlert[] = [];
   const fmtP = (v: number) => `${(v * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
@@ -139,6 +141,11 @@ export function productAlerts(x: {
   if (x.gamme) {
     const over = x.channels.filter((c) => c.ratio != null && c.ratio > x.gamme!.max && c.ratio <= 0.3);
     if (over.length) out.push({ level: "ALERTE", title: `Au-dessus du maximum gamme ${x.gamme.label} (${fmtP(x.gamme.max)})`, detail: list(over) });
+  }
+  if (x.gammePrice) {
+    const g = x.gammePrice;
+    const off = g.channels.filter((c) => c.ttc == null || Math.abs(c.ttc - g.priceTtc) > 0.005);
+    if (off.length) out.push({ level: "ALERTE", title: `Prix différent du prix de gamme ${g.label} (${eur(g.priceTtc)} TTC)`, detail: off.map((c) => `${c.label} : ${c.ttc == null ? "non fixé" : `${eur(c.ttc)} TTC`}`).join(" · ") });
   }
   if (x.weight?.alert && x.weight.unitWeight != null && x.weight.gap != null)
     out.push({ level: "ALERTE", title: "Poids incohérent", detail: `Calcul ≈ ${x.weight.cooked.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} g cuit, contre ${x.weight.unitWeight.toLocaleString("fr-FR")} g saisis (écart ${x.weight.gap > 0 ? "+" : ""}${fmtP(x.weight.gap)}).` });

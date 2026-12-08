@@ -55,6 +55,12 @@ export function PricingForm({ action, r, materialCost, packagingCost, showCompos
   };
   const cell = (d: ChannelDef, side: "HT" | "TTC", value: number | null) => (editing && editing.key === d.key && editing.side === side ? editing.text : fmt(value));
   const touch = () => setDirty(true);
+  /** Prix TTC de gamme appliqué à la boutique (physique et en ligne) et au distributeur. */
+  const applyGammePrice = (g: Gamme) => {
+    setEditing(null); setDirty(true);
+    setStored((prev) => ({ ...prev, ...Object.fromEntries(defs.filter((d) => d.gammePriced).map((d) => [d.key, fmt(GAMMES[g].priceTtc)])) }));
+  };
+  const gammeOff = gamme != null && defs.some((d) => d.gammePriced && parse(stored[d.key] ?? "") !== GAMMES[gamme].priceTtc);
 
   return (
     <form action={action} onSubmit={() => setDirty(false)} className="grid gap-4">
@@ -65,6 +71,7 @@ export function PricingForm({ action, r, materialCost, packagingCost, showCompos
           <span>Coût matière / u. <Tip>Ingrédients et préparations (N1, N2), pertes incluses, divisé par les unités vendables. Hors emballages. C&apos;est la base de la part matière.</Tip> <strong className="tabular-nums">{materialCost == null ? "—" : eur(materialCost, 4)}</strong></span>
           <span>Emballages / u. <Tip>Sachets, étiquettes… comptés à part : ils sont déduits dans la « marge après emballage ».</Tip> <strong className="tabular-nums">{packagingCost == null ? "—" : eur(packagingCost, 4)}</strong></span>
           <span>Objectif part matière <Tip>{gamme ? `Gamme ${GAMMES[gamme].label} : cible ${pct(GAMMES[gamme].min, 0)} à ${pct(GAMMES[gamme].target, 0)}, maximum ${pct(GAMMES[gamme].max, 0)}.` : `Sans gamme : objectif moyen MIAM ${pct(MATIERE_OBJECTIF_MOYEN, 0)}.`} Le « prix objectif » est le prix minimal pour l&apos;atteindre.</Tip> <strong>≤ {pct(target, 0)}</strong>{gamme ? ` (max ${pct(GAMMES[gamme].max, 0)})` : ""}</span>
+          {gamme && <span>Prix de gamme <Tip>Prix TTC fixé par gamme pour la boutique (physique et en ligne) et les distributeurs : Classique 2,50 € · Gourmand 3,00 € · Signature 3,50 €. Les revendeurs gardent leur prix HT.</Tip> <strong>{eur(GAMMES[gamme].priceTtc)} TTC</strong>{gammeOff && <> · <button type="button" className="text-brun underline" onClick={() => applyGammePrice(gamme)}>appliquer à la boutique et au distributeur</button></>}</span>}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -90,6 +97,11 @@ export function PricingForm({ action, r, materialCost, packagingCost, showCompos
                     <td className={td}>
                       <div className="font-medium">{d.label}</div>
                       <div className="text-xs text-brun-clair">Saisie de référence : {d.basis}{d.reseller ? " · TTC indicatif" : ""}</div>
+                      {d.gammePriced && gamme && (() => {
+                        const cur = parse(stored[d.key] ?? ""), gp = GAMMES[gamme].priceTtc;
+                        return cur === gp ? <div className="text-xs text-green-700">✓ prix de gamme {GAMMES[gamme].label}</div>
+                          : <div className="text-xs text-amber-700">Prix gamme : {eur(gp)} TTC <button type="button" className="underline" onClick={() => { touch(); setEditing(null); setStored({ ...stored, [d.key]: fmt(gp) }); }}>appliquer</button></div>;
+                      })()}
                       {rm != null && <div className="text-xs text-brun-clair">Marge revendeur au prix boutique : {pct(rm, 0)} <Tip>(Prix boutique HT − prix revendeur HT) ÷ prix boutique HT : ce que gagne le revendeur s&apos;il revend au même prix que vous.</Tip></div>}
                     </td>
                     {(["HT", "TTC"] as const).map((side) => (
@@ -122,7 +134,7 @@ export function PricingForm({ action, r, materialCost, packagingCost, showCompos
 
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <F label="TVA"><select name="vat_rate" value={String(vat)} onChange={(e) => { touch(); setEditing(null); setVat(Number(e.target.value)); }} className={inputCls}><option value="5.5">5,5 %</option><option value="10">10 %</option><option value="20">20 %</option></select></F>
-        {showGamme && <F label="Gamme (objectif matière)" className="sm:col-span-2"><select name="gamme" value={gamme ?? ""} onChange={(e) => { touch(); setGamme(parseGamme(e.target.value)); }} className={inputCls}><option value="">— Aucune (objectif 25 %) —</option>{(Object.keys(GAMMES) as Gamme[]).map((g) => <option key={g} value={g}>{GAMMES[g].label} · cible {pct(GAMMES[g].min, 0)}–{pct(GAMMES[g].target, 0)}, max {pct(GAMMES[g].max, 0)}</option>)}</select></F>}
+        {showGamme && <F label="Gamme (objectif matière)" className="sm:col-span-2"><select name="gamme" value={gamme ?? ""} onChange={(e) => { touch(); const g = parseGamme(e.target.value); setGamme(g); if (g) applyGammePrice(g); }} className={inputCls}><option value="">— Aucune (objectif 25 %) —</option>{(Object.keys(GAMMES) as Gamme[]).map((g) => <option key={g} value={g}>{GAMMES[g].label} · {eur(GAMMES[g].priceTtc)} TTC · cible {pct(GAMMES[g].min, 0)}–{pct(GAMMES[g].target, 0)}, max {pct(GAMMES[g].max, 0)}</option>)}</select></F>}
         <F label="Prévision boutique / jour"><input name="daily_shop_forecast" defaultValue={r.daily_shop_forecast} onChange={touch} inputMode="numeric" className={inputCls} /></F>
         <label className="flex items-end gap-1.5 pb-1.5 text-sm"><input type="checkbox" name="is_active" defaultChecked={r.is_active} onChange={touch} /> Actif</label>
         <F label="Notes" className="sm:col-span-3 lg:col-span-6"><textarea name="notes" rows={2} defaultValue={r.notes ?? ""} onChange={touch} className={inputCls} /></F>

@@ -27,12 +27,17 @@ export type MatiereLevel = (typeof MATIERE_SCALE)[number]["key"] | "NA";
 /** Objectif : part matière moyenne pondérée sur l'ensemble des ventes. */
 export const MATIERE_OBJECTIF_MOYEN = 0.25;
 
-/** Gammes de cookies et objectifs de part matière (objectifs de gestion, non réglementaires). */
+/**
+ * Gammes de cookies : objectifs de part matière (gestion, non réglementaires) et prix TTC fixé
+ * pour la boutique (physique et en ligne) et les distributeurs automatiques — décision Raphaël du 08/12/2026.
+ */
 export const GAMMES = {
-  CLASSIQUE: { label: "Classique", min: 0.2, target: 0.23, max: 0.25 },
-  GOURMAND: { label: "Gourmand", min: 0.23, target: 0.27, max: 0.3 },
-  SIGNATURE: { label: "Signature", min: 0.25, target: 0.3, max: 0.33 },
+  CLASSIQUE: { label: "Classique", min: 0.2, target: 0.23, max: 0.25, priceTtc: 2.5, examples: "chocolat au lait, chocolat noir, double chocolat" },
+  GOURMAND: { label: "Gourmand", min: 0.23, target: 0.27, max: 0.3, priceTtc: 3.0, examples: "Kinder, caramel beurre salé, Oreo, spéculoos" },
+  SIGNATURE: { label: "Signature", min: 0.25, target: 0.3, max: 0.33, priceTtc: 3.5, examples: "pistache, praliné, cœur coulant, fourrage généreux" },
 } as const;
+/** Canaux dont le prix TTC est fixé par la gamme. */
+export const GAMME_PRICED_FIELDS = ["price_ttc", "price_vending_ttc"] as const;
 export type Gamme = keyof typeof GAMMES;
 export const parseGamme = (v: string | null | undefined): Gamme | null => (v && v in GAMMES ? (v as Gamme) : null);
 export const INFLATION_ALERT = 0.05;

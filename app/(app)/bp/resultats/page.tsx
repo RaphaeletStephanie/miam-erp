@@ -46,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         {(Object.keys(LEVER_LABEL) as Lever[]).map((l) => row(`CA ${LEVER_LABEL[l]}`, (y) => y.byLever[l], false, false))}
         {row("Chiffre d'affaires", (y) => y.ca, true, false)}{row("Achats consommés (COGS Module 1)", (y) => -y.cogs, false, false)}{row("Marge brute", (y) => y.margeBrute, true, false)}
         <tr><td className={td + " text-xs text-brun-clair"}>Taux de marge brute</td>{r.years.map((y) => <td key={y.year} className={tdNum + " text-xs"}>{pct(y.margeRate)}</td>)}</tr>
-        {row("Charges externes (dont leasing)", (y) => -y.external, false, false)}{row("Valeur ajoutée", (y) => y.va, true, false)}{row("Charges de personnel (co-gérants + salariés)", (y) => -y.personnel, false, false)}{row("EBE", (y) => y.ebe, true, true)}
+        {row("Charges externes (dont leasing)", (y) => -y.external, false, false)}{row("Valeur ajoutée", (y) => y.va, true, false)}{row("Charges de personnel (dirigeante + salariés)", (y) => -y.personnel, false, false)}{row("EBE", (y) => y.ebe, true, true)}
         {row("Dotations aux amortissements", (y) => -y.depreciation, false, false)}{row("Résultat d'exploitation", (y) => y.rex, false, true)}{row("Résultat financier", (y) => y.financial, false, false)}{row("Impôt sur les sociétés", (y) => -y.tax, false, false)}{row("Résultat net", (y) => y.net, true, true)}{row("CAF", (y) => y.caf, false, false)}
       </tbody></table></div></Card>
 

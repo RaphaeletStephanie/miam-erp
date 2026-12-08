@@ -15,7 +15,7 @@ export async function getCtx() {
   if (!data?.claims?.sub) redirect("/connexion");
   const { data: profiles } = await supabase.from("profiles").select("*").order("display_name");
   const list = profiles ?? [];
-  if (!list.length) redirect("/connexion?err=" + encodeURIComponent("Compte non autorisé : aucun profil co-gérant associé à cette adresse."));
+  if (!list.length) redirect("/connexion?err=" + encodeURIComponent("Compte non autorisé : aucun profil associé à cette adresse."));
   const jar = await cookies();
   const chosen = jar.get(PROFILE_COOKIE)?.value;
   const active = list.find((p) => p.id === chosen) ?? list.find((p) => p.email?.toLowerCase() === email) ?? list[0];

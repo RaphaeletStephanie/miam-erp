@@ -5,7 +5,7 @@ import { getCtx } from "@/lib/session";
 import { act, check, str, reqStr, num, reqNum, int, bool, list, UserError } from "@/lib/forms";
 import type { Database } from "@/types/database";
 import { loadCatalog } from "@/lib/data/catalog";
-import { buildBom, unitCogs, parseGamme, ddmToDays, parseCakeType, parseCakeFormat, parsePrepCategory, canContain, convertChildQuantity, KIND_LABELS, NON_CLASSE, type DdmUnit } from "@/lib/engine";
+import { buildBom, unitCogs, parseGamme, GAMMES, ddmToDays, parseCakeType, parseCakeFormat, parsePrepCategory, canContain, convertChildQuantity, KIND_LABELS, NON_CLASSE, type DdmUnit } from "@/lib/engine";
 
 type E = Database["public"]["Enums"];
 
@@ -272,6 +272,20 @@ export async function bulkRecipes(f: FormData) {
         check(await supabase.from("recipes").update(v).in("id", ids), "Mise à jour");
         return `Type / format appliqué à ${n} recette(s)`;
       }
+      case "set_gamme": {
+        const g = str(f, "gamme");
+        const gamme = g === NON_CLASSE ? null : parseGamme(g);
+        if (g !== NON_CLASSE && !gamme) throw new UserError("Choisissez une gamme");
+        const withPrice = f.get("gamme_price") === "1" && gamme != null;
+        const { data: recs } = await supabase.from("recipes").select("id, kind").in("id", ids);
+        let priced = 0;
+        for (const r of recs ?? []) {
+          const v: Database["public"]["Tables"]["recipes"]["Update"] = { gamme, updated_by: active.id };
+          if (withPrice && gamme && r.kind === "PRODUIT_FINI") { v.price_ttc = GAMMES[gamme].priceTtc; v.price_vending_ttc = GAMMES[gamme].priceTtc; priced++; }
+          check(await supabase.from("recipes").update(v).eq("id", r.id), "Mise à jour");
+        }
+        return `Gamme ${gamme ? GAMMES[gamme].label : "retirée"} sur ${n} recette(s)${withPrice && gamme ? ` · prix ${GAMMES[gamme].priceTtc.toFixed(2).replace(".", ",")} € TTC (boutique + distributeur) sur ${priced} produit(s) fini(s)` : ""}`;
+      }
       case "duplicate": {
         const { data: recs } = await supabase.from("recipes").select("*").in("id", ids);
         const { data: its } = await supabase.from("recipe_items").select("*").in("recipe_id", ids);
@@ -453,6 +467,39 @@ export async function createOfferFromProduct(f: FormData) {
     msg = `Offre « ${name} » créée${withProduct ? " avec le produit" : ""} : complétez sa nomenclature et ses prix`;
   } catch (e) {
     await act(back, async () => { throw e; });
+  }
+  revalidatePath("/", "layout");
+  await act(`/referentiel/recettes/${newId}`, async () => msg);
+}
+
+/**
+ * Variante d'une sous-recette pour un produit : copie la sous-recette (nomenclature et équipements),
+ * remplace la ligne du produit par la copie, puis ouvre la copie. Les autres recettes gardent l'originale.
+ */
+export async function forkSubRecipe(f: FormData) {
+  const product = reqStr(f, "product_id");
+  let newId = "", msg = "";
+  try {
+    const { supabase, active } = await getCtx();
+    const itemId = reqStr(f, "item_id");
+    const { data: item } = await supabase.from("recipe_items").select("*").eq("id", itemId).eq("recipe_id", product).single();
+    if (!item?.child_recipe_id) throw new UserError("Ligne de sous-recette introuvable");
+    const { data: src } = await supabase.from("recipes").select("*").eq("id", item.child_recipe_id).single();
+    const { data: prod } = await supabase.from("recipes").select("name").eq("id", product).single();
+    if (!src || !prod) throw new UserError("Recette introuvable");
+    const { id: _id, created_at: _c, updated_at: _u, ...rest } = src;
+    void _id; void _c; void _u;
+    const copy = check(await supabase.from("recipes").insert({ ...rest, name: `${src.name} — ${prod.name}`, updated_by: active.id }).select("id").single(), "Duplication");
+    newId = copy!.id;
+    const { data: its } = await supabase.from("recipe_items").select("*").eq("recipe_id", src.id);
+    const lines = (its ?? []).map(({ id: _i, recipe_id: _r, ...x }) => { void _i; void _r; return { ...x, recipe_id: newId }; });
+    if (lines.length) check(await supabase.from("recipe_items").insert(lines), "Duplication de la nomenclature");
+    const { data: eqs } = await supabase.from("recipe_equipments").select("equipment_id, note").eq("recipe_id", src.id);
+    if (eqs?.length) check(await supabase.from("recipe_equipments").insert(eqs.map((e) => ({ ...e, recipe_id: newId }))), "Duplication des équipements");
+    check(await supabase.from("recipe_items").update({ child_recipe_id: newId }).eq("id", itemId), "Remplacement dans le produit");
+    msg = `Variante créée pour « ${prod.name} » : modifiez-la ici, l'originale « ${src.name} » reste inchangée pour les autres recettes`;
+  } catch (e) {
+    await act(`/referentiel/recettes/${product}`, async () => { throw e; });
   }
   revalidatePath("/", "layout");
   await act(`/referentiel/recettes/${newId}`, async () => msg);

@@ -6,7 +6,7 @@ import { loadCatalog } from "@/lib/data/catalog";
 import { ingredientLineCost, unitCogs, finishedUnitsIn, convertToEngineQuantity, convertChildQuantity, costBreakdown, costPerKg, unitWeightOf, effectiveYield, canContain, allowedChildKinds, compatibleChildUnits, prepCategories, prepCategoryLabel, isIntermediate, sheetLines, rawBatchWeight, weightCheck, inclusionShares, productAlerts, isEstimatedSupplier, ingredientContributions, channelDefs, targetRatio, GAMMES, MATIERE_OBJECTIF_MOYEN, KIND_LABELS, type ProductAlert, type SheetLine, type LineUnit, type RecipeKind } from "@/lib/engine";
 import { eur, pct, label, nb } from "@/lib/format";
 import { Flash, Card, Allergens, MatiereBadge, Tip, F, Options, Empty, Badge, inputCls, btnCls, btnDanger, th, td, tdNum, type SP } from "@/components/ui/kit";
-import { deleteRecipe, addItem, updateItem, removeItem, updateRecipeSheet, updateRecipeProduction, updateRecipeCommercial, addProductToOffer, updateProductInOffer, createOfferFromProduct } from "../../actions";
+import { deleteRecipe, forkSubRecipe, addItem, updateItem, removeItem, updateRecipeSheet, updateRecipeProduction, updateRecipeCommercial, addProductToOffer, updateProductInOffer, createOfferFromProduct } from "../../actions";
 import { cakeTypeLabel, cakeFormatLabel } from "@/lib/engine";
 import { RecipeSheetForm, type SheetIngredient } from "../sheet-form";
 import { PricingForm } from "./pricing-form";
@@ -118,6 +118,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     fictitious: leafIngs.filter((i) => i.is_fictitious).map((i) => i.name),
     incomplete: leafIngs.filter((i) => i.needs_completion).map((i) => i.name),
     costChange, notes: r.notes, hasBom: items.length > 0, hasPrice: r.feux.length > 0, sellable: showPrices,
+    gammePrice: r.kind === "PRODUIT_FINI" && r.gammeKey ? { label: GAMMES[r.gammeKey].label, priceTtc: GAMMES[r.gammeKey].priceTtc, channels: defs.filter((d) => d.gammePriced).map((d) => ({ label: d.label, ttc: r[d.field] != null ? Number(r[d.field]) : null })) } : null,
   });
   const target = targetRatio(r.gammeKey);
   const shownWeight = r.unit_weight_g ? Number(r.unit_weight_g) : uw ?? wc?.cooked ?? null;
@@ -237,7 +238,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                     <Fragment key={x.id}>
                       <tr>
                         <td className={td}>
-                          {ing ? <>{ing.name} <span className="text-xs text-brun-clair">(MP · {label(ing.kind)})</span></> : child ? <><Link className="text-brun underline" href={`/referentiel/recettes/${child.id}`}>{child.name}</Link> <span className="text-xs text-brun-clair">({KIND_LABELS[child.kind]})</span></> : "?"}
+                          {ing ? <>{ing.name} <span className="text-xs text-brun-clair">(MP · {label(ing.kind)})</span></> : child ? <><Link className="text-brun underline" href={`/referentiel/recettes/${child.id}`}>{child.name}</Link> <span className="text-xs text-brun-clair">({KIND_LABELS[child.kind]})</span>
+                            {(() => { const n = new Set(cat.items.filter((y) => y.child_recipe_id === child.id).map((y) => y.recipe_id)).size; return (
+                              <form action={forkSubRecipe} className="mt-1 flex flex-wrap items-center gap-1 text-xs text-brun-clair">
+                                <input type="hidden" name="product_id" value={id} /><input type="hidden" name="item_id" value={x.id} />
+                                <span>{n > 1 ? `Partagée par ${n} recettes` : "Utilisée uniquement ici"} ·</span>
+                                <button className="text-brun underline">Dupliquer pour ce produit</button>
+                                <Tip wide>Crée une copie de « {child.name} » propre à ce produit (ingrédients, quantités, poids, perte), la met à la place de l&apos;originale dans cette nomenclature, puis ouvre la copie pour la modifier. Les autres recettes gardent l&apos;originale.{n <= 1 ? " Comme elle n'est utilisée qu'ici, vous pouvez aussi la modifier directement (lien)." : ""}</Tip>
+                              </form>
+                            ); })()}</> : "?"}
                           {ing?.is_fictitious && <> <Badge tone="red">FICTIF</Badge></>}
                           {ing?.needs_completion && <> <Badge tone="amber">à compléter</Badge></>}
                           {ing && isEstimatedSupplier(ing.supplier) && <> <Badge tone="amber">prix estimé</Badge></>}

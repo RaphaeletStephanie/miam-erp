@@ -2,6 +2,7 @@
 import { useRef, useState, type ReactNode, type FormEvent } from "react";
 import { inputCls, btnCls, btnGhost } from "@/components/ui/kit";
 import { CAKE_TYPES, CAKE_FORMATS, NON_CLASSE } from "@/lib/engine/taxonomy";
+import { GAMMES } from "@/lib/engine/constants";
 
 const KIND_OPTIONS: [string, string][] = [
   ["PATON", "N1 · Pâtes & pâtons"], ["COMPOSANT", "N2 · Préparations & composants"], ["PRODUIT_FINI", "N3 · Produits finis"],
@@ -55,6 +56,7 @@ export function BulkForm({ action, back, kind, cakeFields = false, children }: {
             <option value="fictif_off">Retirer FICTIF</option>
             <option value="set_kind">Changer de niveau…</option>
             {cakeFields && <option value="set_cake">Changer type / format…</option>}
+            {cakeFields && <option value="set_gamme">Gamme et prix de gamme…</option>}
             <option value="duplicate">Dupliquer</option>
           </select>
           {op === "set_kind" && (
@@ -65,6 +67,10 @@ export function BulkForm({ action, back, kind, cakeFields = false, children }: {
           {op === "set_cake" && <>
             <select name="cake_type" defaultValue="" className={inputCls + " w-auto"} aria-label="Type"><option value="">Type inchangé</option>{CAKE_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value={NON_CLASSE}>Non classé</option></select>
             <select name="cake_format" defaultValue="" className={inputCls + " w-auto"} aria-label="Format"><option value="">Format inchangé</option>{CAKE_FORMATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value={NON_CLASSE}>Non classé</option></select>
+          </>}
+          {op === "set_gamme" && <>
+            <select name="gamme" defaultValue="CLASSIQUE" className={inputCls + " w-auto"} aria-label="Gamme">{(Object.keys(GAMMES) as (keyof typeof GAMMES)[]).map((g) => <option key={g} value={g}>{GAMMES[g].label} · {GAMMES[g].priceTtc.toFixed(2).replace(".", ",")} € TTC</option>)}<option value={NON_CLASSE}>Retirer la gamme</option></select>
+            <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="gamme_price" value="1" defaultChecked /> appliquer le prix de gamme (boutique + distributeur)</label>
           </>}
           {op === "delete" && !confirm && <button type="button" className={btnCls + " bg-red-700 hover:bg-red-800"} onClick={() => setConfirm(true)}>Supprimer {count} recette(s)…</button>}
           {op === "delete" && confirm && <>

@@ -99,7 +99,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card title="Charges fixes, co-gérants & salaires">
+        <Card title="Charges fixes, dirigeante & salaires">
           {raw.expenses.length > 0 && <table className="mb-3 w-full"><thead><tr><th className={th}>Charge</th><th className={th + " text-right"}>HT / mois</th><th className={th + " text-right"}>Charges soc.</th><th className={th}>Période</th><th className={th}></th></tr></thead>
             <tbody>{raw.expenses.map((x) => <tr key={x.id}><td className={td}>{x.label}<div className="text-xs text-brun-clair">{label(x.category)} · TVA {nb(x.vat_rate)} %{x.annual_growth_pct ? ` · +${x.annual_growth_pct} %/an` : ""}</div></td><td className={tdNum}>{eur(x.monthly_amount_ht)}</td><td className={tdNum}>{x.social_charges_pct ? `${nb(x.social_charges_pct)} %` : "—"}</td><td className={td + " text-xs"}>M{x.start_month}{x.end_month ? `→M${x.end_month}` : "+"}</td><td className={td}><form action={deleteRow}>{hid}<input type="hidden" name="t" value="x" /><input type="hidden" name="id" value={x.id} /><button className={btnDanger}>×</button></form></td></tr>)}</tbody></table>}
           <form action={saveExpense} className="grid grid-cols-2 gap-2 sm:grid-cols-4">

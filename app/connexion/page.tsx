@@ -33,7 +33,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-6">
       <div className="text-center">
         <h1 className="text-xl font-semibold text-brun">M.I.A.M.</h1>
-        <p className="text-sm text-brun-clair">L&apos;Atelier des Saveurs · espace co-gérants</p>
+        <p className="text-sm text-brun-clair">L&apos;Atelier des Saveurs · espace associés</p>
       </div>
       <div className="grid w-full max-w-5xl gap-6 md:grid-cols-3">
         <Module icon="⭐" title="Mon espace"><LoginForm err={err} /></Module>
