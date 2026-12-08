@@ -72,7 +72,20 @@ function ExpenseForm({ x, ctx, years }: { x?: Tables<"bp_expenses">; ctx: Ctx; y
       <FT label="Du mois" help={HELP.expense_period}><input name="start_month" inputMode="numeric" defaultValue={x?.start_month ?? 1} className={inputCls} /></FT>
       <FT label="Au mois (vide = fin)" help={HELP.expense_period}><input name="end_month" inputMode="numeric" defaultValue={x?.end_month ?? ""} className={inputCls} /></FT>
       <FT label="Justification / source" help={HELP.rationale} className="sm:col-span-2"><input name="rationale" defaultValue={x?.rationale ?? ""} placeholder="Devis, bail, tarif…" className={inputCls} /></FT>
-      <div className="sm:col-span-2 lg:col-span-6"><button className={btnCls}>{x ? "Enregistrer" : "Ajouter"}</button></div>
+      <div className="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-6">
+        <button className={btnCls}>{x ? "Enregistrer" : "Ajouter"}</button>
+        <label className="inline-flex items-center gap-2 text-sm text-brun"><input type="checkbox" name="all_scenarios" className="h-4 w-4 accent-caramel" />
+          {x ? "Appliquer aussi aux autres scénarios" : "Ajouter aussi aux autres scénarios"}<Tip>{x ? "La même charge (même libellé et même nature avant modification) est mise à jour dans tous les scénarios. Si elle n'existe pas dans un scénario, elle y est ajoutée." : "La charge est créée à l'identique dans tous les scénarios."}</Tip></label>
+      </div>
+    </form>
+  );
+}
+
+function ExpenseDel({ ctx, id }: { ctx: Ctx; id: string }) {
+  return (
+    <form action={deleteRow} className="flex flex-col items-end gap-1"><Hidden {...ctx} /><input type="hidden" name="t" value="x" /><input type="hidden" name="id" value={id} />
+      <button name="scope" value="one" className={btnDanger}>Supprimer</button>
+      <button name="scope" value="all" className={btnDanger + " whitespace-nowrap"} title="Supprime la charge de même libellé et même nature dans tous les scénarios">Suppr. partout</button>
     </form>
   );
 }
@@ -176,7 +189,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         const lines = r.lines.expenses.map((l, i) => ({ l, x: raw.expenses[i] }));
         const pay = lines.filter((z) => z.l.payroll), ext = lines.filter((z) => !z.l.payroll);
         const editRow = (x: Tables<"bp_expenses">) => (
-          <details><summary className="cursor-pointer text-xs text-brun-clair">Modifier</summary><div className="mt-2 w-[min(88vw,1050px)] rounded-xl border border-bord bg-white p-3 shadow-sm"><ExpenseForm x={x} ctx={ctx} years={NY} /></div></details>
+          <details className="mt-1.5"><summary className={btnGhost + " cursor-pointer list-none py-1 text-xs [&::-webkit-details-marker]:hidden"}>✏️ Modifier</summary><div className="mt-2 w-[min(88vw,1050px)] rounded-xl border border-bord bg-white p-3 shadow-sm"><ExpenseForm x={x} ctx={ctx} years={NY} /></div></details>
         );
         return (
           <>
@@ -189,7 +202,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                       <tr key={x.id}>
                         <td className={td}><div className="font-medium">{l.label}</div><div className="text-xs text-brun-clair">{label(l.category)} · charges {nb(l.social_charges_pct)} % du net{l.rationale ? ` · ${l.rationale}` : ""}</div>{editRow(x)}</td>
                         {l.byYear.map((b, k) => <td key={k} className={tdNum}><div className={b.base ? "font-semibold" : "text-brun-clair"}>{eur(b.months ? b.base / b.months : 0, 0)}</div><div className="text-xs text-brun-clair">{eur(b.total, 0)} / an</div></td>)}
-                        <td className={td}><DelBtn ctx={ctx} t="x" id={x.id} /></td>
+                        <td className={td}><ExpenseDel ctx={ctx} id={x.id} /></td>
                       </tr>
                     ))}
                     <tr className="bg-creme/40 font-semibold"><td className={td}>Total charges de personnel</td>{r.years.map((y) => <td key={y.year} className={tdNum}>{eur(y.personnel, 0)}</td>)}<td className={td} /></tr>
@@ -207,7 +220,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                       <td className={td}><div className="font-medium">{l.label}</div><div className="text-xs text-brun-clair">{label(l.category)}{x.annual_growth_pct ? ` · +${nb(x.annual_growth_pct)} %/an` : ""}{x.start_month > 1 || x.end_month ? ` · M${x.start_month}${x.end_month ? `→M${x.end_month}` : "+"}` : ""}{l.rationale ? ` · ${l.rationale}` : ""}</div>{editRow(x)}</td>
                       <td className={tdNum}>{eur(x.monthly_amount_ht, 0)}</td>
                       {l.byYear.map((b, k) => <td key={k} className={tdNum}>{eur(b.total, 0)}</td>)}
-                      <td className={td}><DelBtn ctx={ctx} t="x" id={x.id} /></td>
+                      <td className={td}><ExpenseDel ctx={ctx} id={x.id} /></td>
                     </tr>
                   ))}
                   <tr className="bg-creme/40 font-semibold"><td className={td}>Total charges externes (hors leasing)</td><td className={td} />{r.years.map((y, i) => <td key={y.year} className={tdNum}>{eur(ext.reduce((t, z) => t + z.l.byYear[i].total, 0), 0)}</td>)}<td className={td} /></tr>
@@ -239,7 +252,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                 const l = r.lines.loans[i];
                 return (
                   <tr key={x.id}>
-                    <td className={td}><div className="font-medium">{x.label}</div><div className="text-xs text-brun-clair">{label(x.kind)}</div><details><summary className="cursor-pointer text-xs text-brun-clair">Modifier</summary><div className="mt-2 w-[min(88vw,900px)] rounded-xl border border-bord bg-white p-3 shadow-sm"><LoanForm l={x} ctx={ctx} /></div></details></td>
+                    <td className={td}><div className="font-medium">{x.label}</div><div className="text-xs text-brun-clair">{label(x.kind)}</div><details className="mt-1.5"><summary className={btnGhost + " cursor-pointer list-none py-1 text-xs [&::-webkit-details-marker]:hidden"}>✏️ Modifier</summary><div className="mt-2 w-[min(88vw,900px)] rounded-xl border border-bord bg-white p-3 shadow-sm"><LoanForm l={x} ctx={ctx} /></div></details></td>
                     <td className={tdNum}>{eur(x.amount, 0)}</td>
                     <td className={td + " text-xs"}>versé {monthLabel(s.start_date, x.start_month)}{x.duration_months ? ` · ${x.duration_months} mois · ${nb(x.annual_rate_pct)} %${x.deferral_months ? ` · différé ${x.deferral_months} mois` : ""}` : ""}</td>
                     <td className={tdNum}>{l.monthlyPayment ? eur(l.monthlyPayment, 0) : "—"}</td>

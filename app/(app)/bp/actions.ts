@@ -109,10 +109,24 @@ export async function saveExpense(f: FormData) {
     const { supabase } = await getCtx();
     const id = str(f, "id");
     const v = { scenario_id: sid, category: reqStr(f, "category") as E["expense_category"], label: reqStr(f, "label", "Libellé"), monthly_amount_ht: reqNum(f, "monthly_amount_ht", "Montant"), vat_rate: num(f, "vat_rate") ?? 20, social_charges_pct: num(f, "social_charges_pct") ?? 0, start_month: int(f, "start_month") ?? 1, end_month: int(f, "end_month"), annual_growth_pct: num(f, "annual_growth_pct") ?? 0, rationale: str(f, "rationale"), yearly_amounts: yearly(f) };
-    if (id) check(await supabase.from("bp_expenses").update(v).eq("id", id), "Charge");
-    else check(await supabase.from("bp_expenses").insert(v), "Charge");
+    // Repère de la charge avant modification (libellé + nature), pour la retrouver dans les autres scénarios.
+    let key = { label: v.label, category: v.category };
+    if (id) {
+      const { data: prev } = await supabase.from("bp_expenses").select("label, category").eq("id", id).single();
+      if (prev) key = { label: prev.label, category: prev.category };
+      check(await supabase.from("bp_expenses").update(v).eq("id", id), "Charge");
+    } else check(await supabase.from("bp_expenses").insert(v), "Charge");
+    if (f.get("all_scenarios") !== "on") { done(); return `Charge « ${v.label} » enregistrée`; }
+    const { data: scs } = await supabase.from("bp_scenarios").select("id");
+    let upd = 0, add = 0;
+    for (const sc of (scs ?? []).filter((x) => x.id !== sid)) {
+      const { data: rows } = await supabase.from("bp_expenses").select("id").eq("scenario_id", sc.id).eq("label", key.label).eq("category", key.category);
+      const w = { ...v, scenario_id: sc.id };
+      if (rows && rows.length) { check(await supabase.from("bp_expenses").update(w).in("id", rows.map((r) => r.id)), "Charge"); upd++; }
+      else { check(await supabase.from("bp_expenses").insert(w), "Charge"); add++; }
+    }
     done();
-    return `Charge « ${v.label} » enregistrée`;
+    return `Charge « ${v.label} » enregistrée dans tous les scénarios (${upd} mis à jour${add ? `, ${add} ajouté${add > 1 ? "s" : ""}` : ""})`;
   });
 }
 
@@ -136,7 +150,17 @@ export async function deleteRow(f: FormData) {
     const { supabase } = await getCtx();
     const t = TABLES[reqStr(f, "t") as keyof typeof TABLES];
     if (!t) throw new UserError("Table inconnue");
-    check(await supabase.from(t).delete().eq("id", reqStr(f, "id")).eq("scenario_id", sid), "Suppression");
+    const id = reqStr(f, "id");
+    if (t === "bp_expenses" && str(f, "scope") === "all") {
+      const { data: row } = await supabase.from("bp_expenses").select("label, category").eq("id", id).eq("scenario_id", sid).single();
+      if (!row) throw new UserError("Charge introuvable");
+      const res = await supabase.from("bp_expenses").delete().eq("label", row.label).eq("category", row.category).select("id");
+      check(res, "Suppression");
+      const gone = res.data;
+      done();
+      return `Charge « ${row.label} » supprimée de tous les scénarios (${gone?.length ?? 0} ligne${(gone?.length ?? 0) > 1 ? "s" : ""})`;
+    }
+    check(await supabase.from(t).delete().eq("id", id).eq("scenario_id", sid), "Suppression");
     done();
     return "Ligne supprimée";
   });
