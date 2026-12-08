@@ -59,13 +59,13 @@ export async function loadBp(supabase: Sb, scenarioId?: string | null) {
     return {
       id: a.id, source, lever: a.lever, label: a.label, start_month: a.start_month, volume_start: a.volume_start, volume_target: a.volume_target, ramp_months: a.ramp_months,
       monthly_factor: a.monthly_factor, unit_price_ht: price ?? 0, cogs_ratio: ratio ?? 0, units_per_sale: ups, vat_rate: a.vat_rate,
-      payment_delay_days: a.payment_delay_days, monthly_override: Array.isArray(a.monthly_override) ? (a.monthly_override as (number | null)[]) : null,
+      payment_delay_days: a.payment_delay_days, rationale: a.rationale, monthly_override: Array.isArray(a.monthly_override) ? (a.monthly_override as (number | null)[]) : null,
     };
   });
   const equipments = (eR.data ?? []).map((e) => ({ ...e, financing: e.financing, amortization_months: e.amortization_months, commissioning_date: e.commissioning_date }));
   const input: BpInput = {
     start_date: scenario.start_date, horizon_months: scenario.horizon_months, settings, assumptions,
-    expenses: (xR.data ?? []).map((x) => ({ ...x })), loans: (lR.data ?? []).map((l) => ({ ...l })), equipments,
+    expenses: (xR.data ?? []).map((x) => ({ ...x, yearly_amounts: Array.isArray(x.yearly_amounts) ? (x.yearly_amounts as (number | null)[]) : null })), loans: (lR.data ?? []).map((l) => ({ ...l })), equipments,
   };
-  return { scenario, scenarios: list, input, assumptions, raw: { assumptions: rawAssumptions, expenses: xR.data ?? [], loans: lR.data ?? [] }, cat, warnings, channelAvg };
+  return { scenario, scenarios: list, sellable: cat.recipes.filter((r) => r.kind !== "PATON" && r.kind !== "COMPOSANT"), input, assumptions, raw: { assumptions: rawAssumptions, expenses: xR.data ?? [], loans: lR.data ?? [] }, cat, warnings, channelAvg };
 }

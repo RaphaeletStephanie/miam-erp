@@ -42,15 +42,37 @@ export function normalizeSettings(s: Partial<BpSettings> | null | undefined): Bp
 export type BpAssumption = {
   lever: Lever; label: string; start_month: number; volume_start: number; volume_target: number; ramp_months: number;
   monthly_factor: number; unit_price_ht: number; cogs_ratio: number; units_per_sale: number; vat_rate: number;
-  payment_delay_days: number; monthly_override?: (number | null)[] | null;
+  payment_delay_days: number; monthly_override?: (number | null)[] | null; rationale?: string | null;
 };
-export type BpExpense = { category: string; label: string; monthly_amount_ht: number; vat_rate: number; social_charges_pct: number; start_month: number; end_month: number | null; annual_growth_pct: number };
+/** `yearly_amounts[y]` (optionnel) = montant mensuel de l'année y+1 ; prioritaire sur montant × hausse annuelle. */
+export type BpExpense = { category: string; label: string; monthly_amount_ht: number; vat_rate: number; social_charges_pct: number; start_month: number; end_month: number | null; annual_growth_pct: number; yearly_amounts?: (number | null)[] | null; rationale?: string | null };
 export type BpLoan = { kind: "APPORT" | "PRET_HONNEUR" | "EMPRUNT_BANCAIRE" | "SUBVENTION"; label: string; amount: number; annual_rate_pct: number; duration_months: number; deferral_months: number; start_month: number };
 export type BpEquipment = CapacityEquipment & { name: string; capex_ht: number; financing: "AUTOFINANCEMENT" | "EMPRUNT" | "LEASING"; monthly_payment_ht: number; amortization_months: number | null; commissioning_date: string | null };
 
 export type BpInput = { start_date: string; horizon_months: number; settings: BpSettings; assumptions: BpAssumption[]; expenses: BpExpense[]; loans: BpLoan[]; equipments: BpEquipment[] };
 
-const PAYROLL = new Set(["REMUNERATION_GERANT", "SALAIRE"]);
+export const PAYROLL = new Set(["REMUNERATION_GERANT", "SALAIRE"]);
+
+/** Montant mensuel (HT, ou net pour une rémunération) d'une charge au mois m : 0 hors période ; montant de l'année saisi sinon montant × (1 + hausse)^(année − 1). */
+export function expenseAt(e: BpExpense, m: number): number {
+  if (m < e.start_month || (e.end_month != null && m > e.end_month)) return 0;
+  const y = Math.floor((m - 1) / 12);
+  const ya = Array.isArray(e.yearly_amounts) ? e.yearly_amounts.filter((v) => v != null && isFinite(Number(v))) : [];
+  if (Array.isArray(e.yearly_amounts) && ya.length) {
+    for (let i = Math.min(y, e.yearly_amounts.length - 1); i >= 0; i--) { const v = e.yearly_amounts[i]; if (v != null && isFinite(Number(v))) return Number(v); }
+  }
+  return e.monthly_amount_ht * Math.pow(1 + e.annual_growth_pct / 100, y);
+}
+
+/** Volumes clés d'une hypothèse : départ, croisière, mois où la croisière est atteinte, volume moyen par année. */
+export function rampPreview(a: BpAssumption, horizon: number) {
+  const years = Math.ceil(horizon / 12);
+  const avg = Array.from({ length: years }, (_, y) => {
+    const ms = Array.from({ length: 12 }, (_, i) => y * 12 + i + 1).filter((m) => m <= horizon);
+    return ms.reduce((t, m) => t + volumeAt(a, m), 0) / Math.max(1, ms.length);
+  });
+  return { startMonth: a.start_month, start: volumeAt(a, a.start_month), target: a.volume_target, cruiseMonth: a.start_month + a.ramp_months, avgByYear: avg };
+}
 
 /** Volume d'une hypothèse au mois m (1-indexé) : saisie manuelle prioritaire, sinon montée en charge linéaire. */
 export function volumeAt(a: BpAssumption, m: number): number {
@@ -95,7 +117,7 @@ export function corporateTax(profit: number) {
 export type BpMonth = {
   m: number; label: string; season: number;
   revenue: Record<Lever, number>; revenueTotal: number; vatCollected: number; cogs: number; units: number;
-  external: number; personnel: number; leasing: number; depreciation: number; interest: number;
+  external: number; personnel: number; personnelDirigeants: number; leasing: number; depreciation: number; interest: number;
   ebe: number; capex: number; receipts: number; disbursements: number; vatPaid: number; loanIn: number; loanPrincipal: number;
   tax: number; cashEnd: number;
 };
@@ -114,19 +136,28 @@ export function runBp(input: BpInput) {
   const taxByYear: number[] = [];
   let cash = s.opening_cash;
   const loanRows = input.loans.map((l) => ({ l, rows: loanSchedule(l, H) }));
+  const NY = Math.ceil(H / 12);
+  const expLines = input.expenses.map((e) => ({ label: e.label, category: e.category, payroll: PAYROLL.has(e.category), rationale: e.rationale ?? null, social_charges_pct: e.social_charges_pct, byYear: Array.from({ length: NY }, () => ({ base: 0, charges: 0, total: 0, months: 0 })) }));
+  const salesLines = input.assumptions.map((a) => ({ label: a.label, lever: a.lever, rationale: a.rationale ?? null, unit_price_ht: a.unit_price_ht, cogs_ratio: a.cogs_ratio, monthly_factor: a.monthly_factor, preview: rampPreview(a, H), byYear: Array.from({ length: NY }, () => ({ sales: 0, revenue: 0, cogs: 0, volumeSum: 0, months: 0 })) }));
 
   // Équipements → capex, leasing, amortissements par mois
   const capexM = new Array(H + 2).fill(0), leasingM = new Array(H + 2).fill(0), deprM = new Array(H + 2).fill(0);
   const capexList: { name: string; m: number; amount: number }[] = [];
+  const assetLines: { name: string; financing: string; capex: number; month: number; duration: number; monthly: number; byYear: { depreciation: number; netEnd: number; leasing: number }[] }[] = [];
   for (const e of input.equipments) {
     const mi = monthIndex(input.start_date, e.commissioning_date);
+    const line = { name: e.name, financing: e.financing, capex: e.financing === "LEASING" ? 0 : e.capex_ht, month: mi, duration: e.amortization_months ?? (e.financing === "LEASING" ? H : 60), monthly: e.monthly_payment_ht, byYear: Array.from({ length: Math.ceil(H / 12) }, () => ({ depreciation: 0, netEnd: 0, leasing: 0 })) };
     if (e.financing === "LEASING") {
       const dur = e.amortization_months ?? H;
-      for (let m = mi; m < mi + dur && m <= H; m++) leasingM[m] += e.monthly_payment_ht;
+      for (let m = mi; m < mi + dur && m <= H; m++) { leasingM[m] += e.monthly_payment_ht; line.byYear[Math.floor((m - 1) / 12)].leasing += e.monthly_payment_ht; }
+      assetLines.push(line);
     } else if (e.capex_ht > 0) {
       if (mi <= H) { capexM[mi] += e.capex_ht; capexList.push({ name: e.name, m: mi, amount: e.capex_ht }); }
       const dur = e.amortization_months ?? 60;
-      for (let m = mi; m < mi + dur && m <= H; m++) deprM[m] += e.capex_ht / dur;
+      for (let m = mi; m < mi + dur && m <= H; m++) { deprM[m] += e.capex_ht / dur; line.byYear[Math.floor((m - 1) / 12)].depreciation += e.capex_ht / dur; }
+      let cum = 0;
+      line.byYear.forEach((b) => { cum += b.depreciation; b.netEnd = mi <= H ? e.capex_ht - cum : 0; });
+      assetLines.push(line);
     }
   }
 
@@ -138,9 +169,11 @@ export function runBp(input: BpInput) {
     const season = s.seasonality[d.getUTCMonth()] ?? 1;
     const revenue = { COMPTOIR: 0, ABONNEMENT: 0, DISTRIBUTEUR: 0, REVENDEUR: 0, ATELIER_B2C: 0, ATELIER_B2G: 0 } as Record<Lever, number>;
     let cogs = 0, vatCollected = 0, units = 0;
-    for (const a of input.assumptions) {
+    for (const [ai, a] of input.assumptions.entries()) {
       const sales = volumeAt(a, m) * a.monthly_factor * season;
       const rev = sales * a.unit_price_ht;
+      const SL = salesLines[ai].byYear[Math.floor((m - 1) / 12)];
+      SL.sales += sales; SL.revenue += rev; SL.cogs += rev * a.cogs_ratio; SL.volumeSum += volumeAt(a, m); SL.months++;
       revenue[a.lever] += rev;
       cogs += rev * a.cogs_ratio;
       if (a.lever !== "ATELIER_B2C" && a.lever !== "ATELIER_B2G") units += sales * a.units_per_sale;
@@ -150,12 +183,15 @@ export function runBp(input: BpInput) {
     }
     const revenueTotal = Object.values(revenue).reduce((x, y) => x + y, 0);
     let external = 0, personnel = 0, vatDeductible = 0, expensesTtc = 0;
-    for (const e of input.expenses) {
-      if (m < e.start_month || (e.end_month != null && m > e.end_month)) continue;
-      const amt = e.monthly_amount_ht * Math.pow(1 + e.annual_growth_pct / 100, Math.floor((m - 1) / 12));
-      if (PAYROLL.has(e.category)) { const c = amt * (1 + e.social_charges_pct / 100); personnel += c; expensesTtc += c; }
-      else { external += amt; const v = (amt * e.vat_rate) / 100; vatDeductible += v; expensesTtc += amt + v; }
-    }
+    const personnelDirigeants = input.expenses.filter((e) => e.category === "REMUNERATION_GERANT").reduce((t, e) => { const a2 = expenseAt(e, m); return t + a2 * (1 + e.social_charges_pct / 100); }, 0);
+    const yi = Math.floor((m - 1) / 12);
+    input.expenses.forEach((e, i) => {
+      const amt = expenseAt(e, m);
+      if (!amt) return;
+      const L = expLines[i].byYear[yi];
+      if (PAYROLL.has(e.category)) { const ch = (amt * e.social_charges_pct) / 100; personnel += amt + ch; expensesTtc += amt + ch; L.base += amt; L.charges += ch; L.total += amt + ch; L.months++; }
+      else { external += amt; const v = (amt * e.vat_rate) / 100; vatDeductible += v; expensesTtc += amt + v; L.base += amt; L.total += amt; L.months++; }
+    });
     const leasing = leasingM[m];
     vatDeductible += leasing * 0.2;
     const purchasesHt = cogs + (m === 1 ? s.initial_stock_ht : 0);
@@ -185,7 +221,7 @@ export function runBp(input: BpInput) {
 
     months.push({
       m, label: d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit", timeZone: "UTC" }), season,
-      revenue, revenueTotal, vatCollected, cogs, units, external, personnel, leasing, depreciation: deprM[m], interest,
+      revenue, revenueTotal, vatCollected, cogs, units, external, personnel, personnelDirigeants, leasing, depreciation: deprM[m], interest,
       ebe, capex, receipts, disbursements, vatPaid: vatQ[m - 1], loanIn, loanPrincipal, tax, cashEnd: cash,
     });
 
@@ -205,8 +241,37 @@ export function runBp(input: BpInput) {
   const breakEven = computeBreakEven(years, input);
   const capacityMonthly = cap.daily != null ? cap.daily * s.working_days : null;
   const saturation = months.map((x) => ({ m: x.m, label: x.label, units: x.units, capacity: capacityMonthly == null ? null : capacityMonthly * (x.season > 0 ? 1 : 0), load: capacityMonthly ? x.units / capacityMonthly : null }));
+  const loanLines = loanRows.map(({ l, rows }) => ({
+    label: l.label, kind: l.kind, amount: l.amount, rate: l.annual_rate_pct, duration: l.duration_months, deferral: l.deferral_months, start: l.start_month,
+    monthlyPayment: (() => { const r2 = rows.find((x) => x.principal > 0); return r2 ? r2.principal + r2.interest : 0; })(),
+    byYear: years.map((y) => {
+      const lo = (y.year - 1) * 12 + 1, hi = y.year * 12;
+      const rs = rows.filter((x) => x.m >= lo && x.m <= hi);
+      const before = rows.filter((x) => x.m <= hi);
+      const received = l.start_month <= hi;
+      const balance = !received ? 0 : before.length ? before[before.length - 1].balance : (l.kind === "EMPRUNT_BANCAIRE" || l.kind === "PRET_HONNEUR") ? l.amount : 0;
+      return { interest: rs.reduce((t, x) => t + x.interest, 0), principal: rs.reduce((t, x) => t + x.principal, 0), balanceEnd: balance };
+    }),
+  }));
+  // Ratios bancaires par année
+  let equity = 0;
+  const ratios = years.map((y, i) => {
+    equity += y.financing.apports + y.net;
+    const debt = loanLines.reduce((t, l) => t + (l.byYear[i]?.balanceEnd ?? 0), 0);
+    const debtService = loanLines.reduce((t, l) => t + (l.byYear[i]?.principal ?? 0) + (l.byYear[i]?.interest ?? 0), 0);
+    return {
+      year: y.year, margeRate: y.margeRate, ebeRate: y.ca ? y.ebe / y.ca : null, netRate: y.ca ? y.net / y.ca : null,
+      debtService, coverage: debtService > 0 ? y.caf / (y.financing.repayments || debtService) : null,
+      debtEnd: debt, equityEnd: equity, gearing: equity > 0 ? debt / equity : null, repaymentYears: y.caf > 0 ? debt / y.caf : null,
+      personnelRate: y.ca ? y.personnel / y.ca : null,
+    };
+  });
+  const lines = {
+    sales: salesLines.map((l) => ({ ...l, byYear: l.byYear.map((b) => ({ ...b, avgVolume: b.months ? b.volumeSum / b.months : 0 })) })),
+    expenses: expLines, loans: loanLines, assets: assetLines,
+  };
   return {
-    months, years, breakEven,
+    months, years, breakEven, lines, ratios,
     treasury: { lowest: low ? { m: low.m, label: low.label, cash: low.cashEnd } : null, negativeMonths: months.filter((x) => x.cashEnd < 0).map((x) => x.label) },
     capacity: { ...cap, monthly: capacityMonthly, saturatedMonths: saturation.filter((x) => x.load != null && x.load > 1).map((x) => x.label), peakLoad: Math.max(0, ...saturation.map((x) => x.load ?? 0)), series: saturation },
   };
@@ -227,6 +292,7 @@ function buildYears(months: BpMonth[], input: BpInput, taxes: number[], capexLis
     const external = sum((x) => x.external + x.leasing);
     const va = margeBrute - external;
     const personnel = sum((x) => x.personnel);
+    const personnelDirigeants = sum((x) => x.personnelDirigeants);
     const ebe = va - personnel;
     const depreciation = sum((x) => x.depreciation);
     const rex = ebe - depreciation;
@@ -244,7 +310,7 @@ function buildYears(months: BpMonth[], input: BpInput, taxes: number[], capexLis
     const ressources = inflows("APPORT") + inflows("PRET_HONNEUR") + inflows("EMPRUNT_BANCAIRE") + inflows("SUBVENTION") + Math.max(0, caf);
     cumul += ressources - emplois;
     out.push({
-      year: y + 1, months: ms.length, byLever, ca, cogs, margeBrute, margeRate: ca ? margeBrute / ca : null, external, va, personnel, ebe, depreciation, rex, financial, rcai, tax, net, caf,
+      year: y + 1, months: ms.length, byLever, personnelDirigeants, ca, cogs, margeBrute, margeRate: ca ? margeBrute / ca : null, external, va, personnel, ebe, depreciation, rex, financial, rcai, tax, net, caf,
       financing: { capex, bfr, repayments, cafNeg: Math.max(0, -caf), emplois, apports: inflows("APPORT"), pretsHonneur: inflows("PRET_HONNEUR"), emprunts: inflows("EMPRUNT_BANCAIRE"), subventions: inflows("SUBVENTION"), cafPos: Math.max(0, caf), ressources, solde: ressources - emplois, cumul },
       cashEnd: ms[ms.length - 1]?.cashEnd ?? 0,
     });
@@ -286,6 +352,7 @@ export function bpToMarkdown(name: string, input: BpInput, r: ReturnType<typeof 
   fr("Apports", (y) => y.financing.apports); fr("Prêts d'honneur", (y) => y.financing.pretsHonneur); fr("Emprunts bancaires", (y) => y.financing.emprunts); fr("Subventions", (y) => y.financing.subventions); fr("CAF", (y) => y.financing.cafPos); fr("**Total ressources**", (y) => y.financing.ressources); fr("Solde cumulé", (y) => y.financing.cumul);
   L.push("", "## Compte de résultat prévisionnel", "", "| | " + r.years.map((y) => `Année ${y.year}`).join(" | ") + " |", "|---|" + r.years.map(() => "---:").join("|") + "|");
   for (const l of Object.keys(LEVER_LABEL) as Lever[]) fr(`CA ${LEVER_LABEL[l]}`, (y) => y.byLever[l]);
+  for (const p of r.lines.expenses.filter((x) => x.payroll)) L.push(`| ${p.label} (net + charges) | ` + p.byYear.map((b) => e(b.total)).join(" | ") + " |");
   fr("**Chiffre d'affaires**", (y) => y.ca); fr("Achats consommés", (y) => y.cogs); fr("**Marge brute**", (y) => y.margeBrute); fr("Charges externes (dont leasing)", (y) => y.external); fr("**Valeur ajoutée**", (y) => y.va); fr("Charges de personnel", (y) => y.personnel); fr("**EBE**", (y) => y.ebe); fr("Dotations aux amortissements", (y) => y.depreciation); fr("Résultat d'exploitation", (y) => y.rex); fr("Résultat financier", (y) => y.financial); fr("Impôt sur les sociétés", (y) => y.tax); fr("**Résultat net**", (y) => y.net); fr("CAF", (y) => y.caf);
   L.push("", "## Trésorerie mensuelle (TTC)", "", "| Mois | Encaissements | Décaissements | TVA versée | Solde fin de mois |", "|---|---:|---:|---:|---:|");
   for (const m of r.months) L.push(`| ${m.label} | ${e(m.receipts + m.loanIn)} | ${e(m.disbursements)} | ${e(m.vatPaid)} | ${m.cashEnd < 0 ? "**" + e(m.cashEnd) + "** ⚠" : e(m.cashEnd)} |`);
@@ -297,4 +364,32 @@ export function bpToMarkdown(name: string, input: BpInput, r: ReturnType<typeof 
   L.push("", "## Capacité physique", "", r.capacity.monthly == null ? "Capacité non renseignée (Module 2 : fours/pétrins)." : `Capacité ${Math.round(r.capacity.monthly)} cookies/mois (goulot : ${r.capacity.bottleneck}). Charge max : ${(r.capacity.peakLoad * 100).toFixed(0)} %.${r.capacity.saturatedMonths.length ? " **Saturation : " + r.capacity.saturatedMonths.join(", ") + "**" : ""}`);
   L.push("", "_Document généré automatiquement depuis l'ERP M.I.A.M. Hypothèses à valider ; IS calculé au taux PME (15 % / 25 %) à confirmer par l'expert-comptable._");
   return L.join("\n");
+}
+
+/** Export CSV (séparateur « ; », virgule décimale) : tableaux annuels pour Excel. */
+export function bpToCsv(name: string, input: BpInput, r: ReturnType<typeof runBusinessPlan>): string {
+  const n = (v: number | null | undefined) => (v == null || !isFinite(v) ? "" : round2(v).toFixed(2).replace(".", ","));
+  const q = (t: string) => `"${t.replace(/"/g, '""')}"`;
+  const head = ["", ...r.years.map((y) => `Année ${y.year}`)];
+  const out: string[][] = [[`Business Plan — ${name}`], [`Démarrage ${input.start_date} · ${input.horizon_months} mois · € HT (trésorerie TTC)`], []];
+  const block = (title: string, rows: [string, (number | null)[]][]) => { out.push([title], head, ...rows.map(([l, v]) => [l, ...v.map(n)]), []); };
+  block("VENTES PAR LIGNE (CA HT)", r.lines.sales.map((l) => [`${LEVER_LABEL[l.lever]} — ${l.label}`, l.byYear.map((b) => b.revenue)]));
+  block("VOLUME MOYEN PAR LIGNE", r.lines.sales.map((l) => [l.label, l.byYear.map((b) => b.avgVolume)]));
+  block("RÉMUNÉRATIONS (coût annuel chargé)", r.lines.expenses.filter((l) => l.payroll).flatMap((l) => [[`${l.label} — net`, l.byYear.map((b) => b.base)], [`${l.label} — charges`, l.byYear.map((b) => b.charges)]] as [string, number[]][]));
+  block("CHARGES EXTERNES", r.lines.expenses.filter((l) => !l.payroll).map((l) => [l.label, l.byYear.map((b) => b.total)]));
+  block("COMPTE DE RÉSULTAT", [
+    ["Chiffre d'affaires", r.years.map((y) => y.ca)], ["Achats consommés", r.years.map((y) => -y.cogs)], ["Marge brute", r.years.map((y) => y.margeBrute)],
+    ["Charges externes (dont leasing)", r.years.map((y) => -y.external)], ["Valeur ajoutée", r.years.map((y) => y.va)], ["Charges de personnel", r.years.map((y) => -y.personnel)],
+    ["EBE", r.years.map((y) => y.ebe)], ["Amortissements", r.years.map((y) => -y.depreciation)], ["Résultat d'exploitation", r.years.map((y) => y.rex)],
+    ["Résultat financier", r.years.map((y) => y.financial)], ["Impôt sur les sociétés", r.years.map((y) => -y.tax)], ["Résultat net", r.years.map((y) => y.net)], ["CAF", r.years.map((y) => y.caf)],
+  ]);
+  block("PLAN DE FINANCEMENT", [
+    ["Investissements", r.years.map((y) => y.financing.capex)], ["BFR", r.years.map((y) => y.financing.bfr)], ["Remboursements", r.years.map((y) => y.financing.repayments)], ["Total besoins", r.years.map((y) => y.financing.emplois)],
+    ["Apports", r.years.map((y) => y.financing.apports)], ["Prêts d'honneur", r.years.map((y) => y.financing.pretsHonneur)], ["Emprunts", r.years.map((y) => y.financing.emprunts)], ["Subventions", r.years.map((y) => y.financing.subventions)], ["CAF", r.years.map((y) => y.financing.cafPos)], ["Total ressources", r.years.map((y) => y.financing.ressources)], ["Solde cumulé", r.years.map((y) => y.financing.cumul)],
+  ]);
+  block("EMPRUNTS — restant dû fin d'année", r.lines.loans.filter((l) => l.kind === "EMPRUNT_BANCAIRE" || l.kind === "PRET_HONNEUR").map((l) => [l.label, l.byYear.map((b) => b.balanceEnd)]));
+  block("RATIOS", [["EBE / CA", r.ratios.map((x) => x.ebeRate)], ["CAF / remboursements", r.ratios.map((x) => x.coverage)], ["Dettes / CAF (années)", r.ratios.map((x) => x.repaymentYears)]]);
+  out.push(["TRÉSORERIE MENSUELLE (TTC)"], ["Mois", "CA HT", "Encaissements", "Apports/prêts", "Décaissements", "TVA versée", "Solde fin de mois"]);
+  for (const m of r.months) out.push([`M${m.m} ${m.label}`, n(m.revenueTotal), n(m.receipts), n(m.loanIn), n(m.disbursements), n(m.vatPaid), n(m.cashEnd)]);
+  return "﻿" + out.map((row) => row.map((c, i) => (i === 0 ? q(c) : c)).join(";")).join("\r\n");
 }

@@ -17,6 +17,7 @@ export type Database = {
     Tables: {
       bp_assumptions: {
         Row: {
+          rationale: string | null
           cogs_ratio: number | null
           created_at: string
           id: string
@@ -38,6 +39,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          rationale?: string | null
           cogs_ratio?: number | null
           created_at?: string
           id?: string
@@ -58,6 +60,7 @@ export type Database = {
           volume_target?: number
         }
         Update: {
+          rationale?: string | null
           cogs_ratio?: number | null
           created_at?: string
           id?: string
@@ -96,6 +99,8 @@ export type Database = {
       }
       bp_expenses: {
         Row: {
+          rationale: string | null
+          yearly_amounts: Json | null
           annual_growth_pct: number
           category: Database["public"]["Enums"]["expense_category"]
           created_at: string
@@ -111,6 +116,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          rationale?: string | null
+          yearly_amounts?: Json | null
           annual_growth_pct?: number
           category: Database["public"]["Enums"]["expense_category"]
           created_at?: string
@@ -125,6 +132,8 @@ export type Database = {
           vat_rate?: number
         }
         Update: {
+          rationale?: string | null
+          yearly_amounts?: Json | null
           annual_growth_pct?: number
           category?: Database["public"]["Enums"]["expense_category"]
           created_at?: string
@@ -201,6 +210,7 @@ export type Database = {
       }
       bp_scenarios: {
         Row: {
+          notes: string | null
           created_at: string
           horizon_months: number
           id: string
@@ -213,6 +223,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          notes?: string | null
           created_at?: string
           horizon_months?: number
           id?: string
@@ -224,6 +235,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          notes?: string | null
           created_at?: string
           horizon_months?: number
           id?: string

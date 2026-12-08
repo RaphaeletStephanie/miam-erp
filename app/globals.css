@@ -156,4 +156,7 @@ h2 { font-variation-settings: "opsz" 24; font-weight: 600; }
   .no-print { display: none !important; }
   body { background: white; }
   .filigrane-miam { display: none; }
+  .tip-trigger { display: none !important; }
+  .dossier table { font-size: 9pt; }
+  @page { size: A4; margin: 14mm 12mm; }
 }

@@ -9,7 +9,7 @@ export const NAV: NavModule[] = [
   { n: 4, label: "Ventes", icon: "🛒", items: [{ href: "/ventes/pos", label: "Caisse (POS)" }, { href: "/ventes/abonnements", label: "Abonnements" }, { href: "/ventes/distributeurs", label: "Distributeurs & casiers" }, { href: "/ventes/revendeurs", label: "Revendeurs B2B" }, { href: "/ventes/ateliers", label: "Ateliers B2C / B2G" }] },
   { n: 5, label: "Stocks & HACCP", icon: "📦", items: [{ href: "/stocks", label: "Stocks multi-points" }, { href: "/stocks/haccp", label: "HACCP" }, { href: "/stocks/cloture", label: "Clôture du soir" }] },
   { n: 6, label: "Pilotage", icon: "📊", items: [{ href: "/pilotage", label: "Tableau de bord flash" }, { href: "/pilotage/achats", label: "Réapprovisionnement" }] },
-  { n: 7, label: "Business Plan", icon: "📈", items: [{ href: "/bp", label: "Hypothèses & scénarios" }, { href: "/bp/resultats", label: "États financiers" }] },
+  { n: 7, label: "Business Plan", icon: "📈", items: [{ href: "/bp", label: "Tableau de bord" }, { href: "/bp/hypotheses", label: "Hypothèses" }, { href: "/bp/resultats", label: "États financiers" }, { href: "/bp/dossier", label: "Dossier bancaire" }] },
 ];
 
 /** Raccourcis d'accueil par spécialité (l'accès reste total pour les deux profils). */

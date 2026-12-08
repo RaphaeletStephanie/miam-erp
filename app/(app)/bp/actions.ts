@@ -5,12 +5,15 @@ import { act, check, str, reqStr, num, reqNum, int, UserError } from "@/lib/form
 import type { Database } from "@/types/database";
 type E = Database["public"]["Enums"];
 
-const back = (id: string) => `/bp?s=${id}`;
+const back = (id: string, f?: FormData) => {
+  const sec = f ? str(f, "section") : null;
+  return `/bp/hypotheses?s=${id}${sec ? `&section=${sec}` : ""}`;
+};
 const done = () => revalidatePath("/bp", "layout");
 
 export async function saveScenario(f: FormData) {
   const id = reqStr(f, "id");
-  await act(back(id), async () => {
+  await act(back(id, f), async () => {
     const { supabase } = await getCtx();
     const season = Array.from({ length: 12 }, (_, i) => num(f, `season_${i}`) ?? 1);
     const settings = {
@@ -21,7 +24,7 @@ export async function saveScenario(f: FormData) {
     };
     const horizon = int(f, "horizon_months") ?? 36;
     if (horizon < 12 || horizon > 60) throw new UserError("Horizon : 12 à 60 mois");
-    check(await supabase.from("bp_scenarios").update({ name: reqStr(f, "name"), kind: reqStr(f, "kind") as E["scenario_kind"], start_date: reqStr(f, "start_date"), horizon_months: horizon, settings }).eq("id", id), "Scénario");
+    check(await supabase.from("bp_scenarios").update({ name: reqStr(f, "name"), notes: str(f, "notes"), kind: reqStr(f, "kind") as E["scenario_kind"], start_date: reqStr(f, "start_date"), horizon_months: horizon, settings }).eq("id", id), "Scénario");
     done();
     return "Hypothèses générales enregistrées";
   });
@@ -73,7 +76,7 @@ export async function deleteScenario(f: FormData) {
 
 export async function saveAssumption(f: FormData) {
   const sid = reqStr(f, "scenario_id");
-  await act(back(sid), async () => {
+  await act(back(sid, f), async () => {
     const { supabase } = await getCtx();
     const id = str(f, "id");
     const override = str(f, "monthly_override");
@@ -83,7 +86,7 @@ export async function saveAssumption(f: FormData) {
       scenario_id: sid, lever: reqStr(f, "lever") as E["bp_lever"], label: reqStr(f, "label", "Libellé"), recipe_id: str(f, "recipe_id"),
       start_month: int(f, "start_month") ?? 1, volume_start: reqNum(f, "volume_start", "Volume départ"), volume_target: reqNum(f, "volume_target", "Volume cible"),
       ramp_months: int(f, "ramp_months") ?? 12, monthly_factor: num(f, "monthly_factor") ?? 1, unit_price_ht: num(f, "unit_price_ht"), cogs_ratio: num(f, "cogs_pct") == null ? null : num(f, "cogs_pct")! / 100,
-      units_per_sale: num(f, "units_per_sale") ?? 1, vat_rate: num(f, "vat_rate") ?? 5.5, payment_delay_days: int(f, "payment_delay_days") ?? 0, monthly_override: mo,
+      units_per_sale: num(f, "units_per_sale") ?? 1, vat_rate: num(f, "vat_rate") ?? 5.5, payment_delay_days: int(f, "payment_delay_days") ?? 0, monthly_override: mo, rationale: str(f, "rationale"),
     };
     if (id) check(await supabase.from("bp_assumptions").update(v).eq("id", id), "Hypothèse");
     else check(await supabase.from("bp_assumptions").insert(v), "Hypothèse");
@@ -92,12 +95,20 @@ export async function saveAssumption(f: FormData) {
   });
 }
 
+/** Montants mensuels par année : champs year_0…year_4 (vides ignorés) ; null si aucun. */
+function yearly(f: FormData) {
+  const v = Array.from({ length: 5 }, (_, i) => num(f, `year_${i}`));
+  let last = -1;
+  v.forEach((x, i) => { if (x != null) last = i; });
+  return last < 0 ? null : v.slice(0, last + 1);
+}
+
 export async function saveExpense(f: FormData) {
   const sid = reqStr(f, "scenario_id");
-  await act(back(sid), async () => {
+  await act(back(sid, f), async () => {
     const { supabase } = await getCtx();
     const id = str(f, "id");
-    const v = { scenario_id: sid, category: reqStr(f, "category") as E["expense_category"], label: reqStr(f, "label", "Libellé"), monthly_amount_ht: reqNum(f, "monthly_amount_ht", "Montant"), vat_rate: num(f, "vat_rate") ?? 20, social_charges_pct: num(f, "social_charges_pct") ?? 0, start_month: int(f, "start_month") ?? 1, end_month: int(f, "end_month"), annual_growth_pct: num(f, "annual_growth_pct") ?? 0 };
+    const v = { scenario_id: sid, category: reqStr(f, "category") as E["expense_category"], label: reqStr(f, "label", "Libellé"), monthly_amount_ht: reqNum(f, "monthly_amount_ht", "Montant"), vat_rate: num(f, "vat_rate") ?? 20, social_charges_pct: num(f, "social_charges_pct") ?? 0, start_month: int(f, "start_month") ?? 1, end_month: int(f, "end_month"), annual_growth_pct: num(f, "annual_growth_pct") ?? 0, rationale: str(f, "rationale"), yearly_amounts: yearly(f) };
     if (id) check(await supabase.from("bp_expenses").update(v).eq("id", id), "Charge");
     else check(await supabase.from("bp_expenses").insert(v), "Charge");
     done();
@@ -107,7 +118,7 @@ export async function saveExpense(f: FormData) {
 
 export async function saveLoan(f: FormData) {
   const sid = reqStr(f, "scenario_id");
-  await act(back(sid), async () => {
+  await act(back(sid, f), async () => {
     const { supabase } = await getCtx();
     const id = str(f, "id");
     const v = { scenario_id: sid, kind: reqStr(f, "kind") as E["funding_kind"], label: reqStr(f, "label", "Libellé"), amount: reqNum(f, "amount", "Montant"), annual_rate_pct: num(f, "annual_rate_pct") ?? 0, duration_months: int(f, "duration_months") ?? 0, deferral_months: int(f, "deferral_months") ?? 0, start_month: int(f, "start_month") ?? 1 };
@@ -121,7 +132,7 @@ export async function saveLoan(f: FormData) {
 const TABLES = { a: "bp_assumptions", x: "bp_expenses", l: "bp_loans" } as const;
 export async function deleteRow(f: FormData) {
   const sid = reqStr(f, "scenario_id");
-  await act(back(sid), async () => {
+  await act(back(sid, f), async () => {
     const { supabase } = await getCtx();
     const t = TABLES[reqStr(f, "t") as keyof typeof TABLES];
     if (!t) throw new UserError("Table inconnue");

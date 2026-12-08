@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runBusinessPlan, volumeAt, loanSchedule, corporateTax, monthIndex, normalizeSettings, bpToMarkdown, type BpInput, type BpAssumption } from "@/lib/engine";
+import { runBusinessPlan, expenseAt, volumeAt, loanSchedule, corporateTax, monthIndex, normalizeSettings, bpToMarkdown, type BpInput, type BpAssumption } from "@/lib/engine";
 
 const base: BpAssumption = { lever: "COMPTOIR", label: "Comptoir", start_month: 1, volume_start: 50, volume_target: 150, ramp_months: 10, monthly_factor: 20, unit_price_ht: 3, cogs_ratio: 0.25, units_per_sale: 1, vat_rate: 5.5, payment_delay_days: 0 };
 
@@ -85,5 +85,36 @@ describe("Business Plan", () => {
     expect(r.months[1].leasing).toBe(0);
     expect(r.months[2].leasing).toBe(250);
     expect(r.years[0].financing.capex).toBe(0);
+  });
+});
+
+describe("Business Plan — détail dossier bancaire", () => {
+  it("montants par année prioritaires (rémunération)", () => {
+    const e = { category: "REMUNERATION_GERANT", label: "Stéphanie", monthly_amount_ht: 0, vat_rate: 0, social_charges_pct: 80, start_month: 1, end_month: null, annual_growth_pct: 0, yearly_amounts: [0, 800, 1200] };
+    expect(expenseAt(e, 1)).toBe(0);
+    expect(expenseAt(e, 13)).toBe(800);
+    expect(expenseAt(e, 30)).toBe(1200);
+    expect(expenseAt({ ...e, yearly_amounts: [0, 500] }, 40)).toBe(500); // au-delà : dernière année saisie
+    expect(expenseAt({ ...e, yearly_amounts: null, monthly_amount_ht: 100, annual_growth_pct: 10 }, 13)).toBeCloseTo(110, 6);
+    const r = runBusinessPlan(input({ expenses: [e] }));
+    const line = r.lines.expenses[0];
+    expect(line.byYear[1].base).toBe(9600);
+    expect(line.byYear[1].charges).toBeCloseTo(7680, 6);
+    expect(r.years[2].personnelDirigeants).toBeCloseTo(1200 * 12 * 1.8, 6);
+    expect(r.years[2].personnel).toBeCloseTo(1200 * 12 * 1.8, 6);
+  });
+  it("ventes par ligne et par année = CA du compte de résultat", () => {
+    const r = runBusinessPlan(input());
+    r.years.forEach((y, i) => expect(r.lines.sales.reduce((t, l) => t + l.byYear[i].revenue, 0)).toBeCloseTo(y.ca, 6));
+    expect(r.lines.sales[0].preview.cruiseMonth).toBe(11);
+    expect(r.lines.sales[0].byYear[2].avgVolume).toBe(150);
+  });
+  it("prêts : capital restant dû et ratios", () => {
+    const r = runBusinessPlan(input());
+    const bank = r.lines.loans.find((l) => l.kind === "EMPRUNT_BANCAIRE")!;
+    expect(bank.byYear[0].balanceEnd).toBeLessThan(60000);
+    expect(bank.byYear[2].principal).toBeGreaterThan(0);
+    expect(r.ratios[0].debtEnd).toBeCloseTo(bank.byYear[0].balanceEnd, 6);
+    expect(r.lines.assets[0].byYear[0].depreciation).toBeCloseTo(24000 / 60 * 12, 6);
   });
 });
