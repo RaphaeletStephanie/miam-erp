@@ -90,3 +90,12 @@ export function rawBatchWeight(lines: SheetLine[]): { grams: number; complete: b
   }
   return { grams, complete };
 }
+
+/** Contrôle du poids : cru par pièce formée, cuit estimé (perte cuisson), écart vs poids unitaire saisi (seuil 3 %). */
+export function weightCheck(rawGrams: number, yieldUnits: number, bakeLossPct: number, unitWeight: number | null | undefined) {
+  if (!(rawGrams > 0)) return null;
+  const rawPerPiece = rawGrams / (Number(yieldUnits) || 1);
+  const cooked = rawPerPiece * (1 - (Number(bakeLossPct) || 0) / 100);
+  const gap = unitWeight && Number(unitWeight) > 0 ? Number(unitWeight) / cooked - 1 : null;
+  return { rawPerPiece, cooked, gap, alert: gap != null && Math.abs(gap) > 0.03 };
+}

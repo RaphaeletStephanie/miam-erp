@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBom, unitCogs, channelDefs, toHt, fromHt, marginLine, minPriceHt, minStoredPrice, resellerMargin, ceil2, sheetLines, rawBatchWeight, feu } from "@/lib/engine";
+import { buildBom, unitCogs, channelDefs, toHt, fromHt, marginLine, minPriceHt, minStoredPrice, resellerMargin, ceil2, sheetLines, rawBatchWeight, weightCheck, feu } from "@/lib/engine";
 
 // Cookie Le Classique (jeu de données réaliste 07/12/2026) : pâton 2 463 g en 1 lot, 1 850 g utilisés + 550 g de pépites + emballages, 24 cookies, perte de fabrication 3 %.
 const bom = buildBom(
@@ -71,5 +71,16 @@ describe("fiche recette dérivée de la nomenclature", () => {
   });
   it("le coût par ligne ÷ rendement réel retombe sur le COGS", () => {
     expect(unitCogs(bom, "cookie")).toBeGreaterThan(0);
+  });
+});
+
+describe("contrôle du poids", () => {
+  it("2 400 g / 24 pièces, perte cuisson 9 % → 91 g cuit ; 95 g saisi = écart signalé", () => {
+    const w = weightCheck(2400, 24, 9, 95)!;
+    expect(w.rawPerPiece).toBe(100);
+    expect(w.cooked).toBeCloseTo(91);
+    expect(w.alert).toBe(true);
+    expect(weightCheck(2400, 24, 9, 92)!.alert).toBe(false);
+    expect(weightCheck(0, 24, 9, 95)).toBeNull();
   });
 });

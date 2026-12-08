@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { getCtx } from "@/lib/session";
 import { loadCatalog } from "@/lib/data/catalog";
-import { ingredientLineCost, unitCogs, finishedUnitsIn, convertToEngineQuantity, convertChildQuantity, costBreakdown, costPerKg, unitWeightOf, effectiveYield, canContain, allowedChildKinds, compatibleChildUnits, prepCategories, prepCategoryLabel, isIntermediate, sheetLines, rawBatchWeight, KIND_LABELS, type SheetLine, type LineUnit, type RecipeKind } from "@/lib/engine";
+import { ingredientLineCost, unitCogs, finishedUnitsIn, convertToEngineQuantity, convertChildQuantity, costBreakdown, costPerKg, unitWeightOf, effectiveYield, canContain, allowedChildKinds, compatibleChildUnits, prepCategories, prepCategoryLabel, isIntermediate, sheetLines, rawBatchWeight, weightCheck, KIND_LABELS, type SheetLine, type LineUnit, type RecipeKind } from "@/lib/engine";
 import { eur, pct, label, nb } from "@/lib/format";
 import { PageHeader, Flash, Card, Allergens, FeuBadge, F, Options, Kpi, Empty, Badge, inputCls, btnCls, btnDanger, btnGhost, th, td, tdNum, type SP } from "@/components/ui/kit";
 import { deleteRecipe, addItem, updateItem, removeItem, updateRecipeSheet, updateRecipeProduction, updateRecipeCommercial, addProductToOffer, updateProductInOffer, createOfferFromProduct } from "../../actions";
@@ -83,10 +83,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   // Fiche recette et contrôle de poids.
   const sheet = sheetLines(cat.bom, id);
   const raw = rawBatchWeight(sheet);
-  const rawPerPiece = raw.grams > 0 ? raw.grams / (Number(r.yield_units) || 1) : null;
   const bakeLoss = Number(r.bake_loss_pct) || 0;
-  const cooked = rawPerPiece != null ? rawPerPiece * (1 - bakeLoss / 100) : null;
-  const gap = cooked != null && r.unit_weight_g ? Number(r.unit_weight_g) / cooked - 1 : null;
+  const wc = weightCheck(raw.grams, r.yield_units, bakeLoss, r.unit_weight_g);
 
   // Offres commerciales contenant ce produit.
   const offerable = r.kind === "PRODUIT_FINI" || r.kind === "COFFRET";
@@ -123,12 +121,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <div className="flex items-end lg:col-span-2"><button className={btnCls}>Enregistrer</button></div>
         </form>
         <p className="mt-2 text-xs text-brun-clair">Le poids (lot ou unitaire) permet d&apos;utiliser cette recette en g / kg dans une autre et de calculer son coût au kg. La perte de fabrication (pièces non vendables) réduit le rendement réel et augmente le coût unitaire. La perte cuisson (évaporation) sert uniquement au contrôle du poids cuit, pas au coût. Contenu autorisé : {allowedKinds.length ? ["Matières premières", ...allowedKinds.map((k) => KIND_LABELS[k])].join(", ") : "matières premières uniquement"}.</p>
-        {rawPerPiece != null && r.kind === "PRODUIT_FINI" && (
-          <p className={`mt-2 rounded-md px-2 py-1 text-sm ${gap != null && Math.abs(gap) > 0.03 ? "border border-amber-200 bg-amber-50 text-amber-900" : "text-brun"}`}>
-            Contrôle du poids : lot cru {nb(raw.grams, 0)} g{raw.complete ? "" : " (hors ingrédients à la pièce)"} ÷ {nb(r.yield_units)} = {nb(rawPerPiece, 1)} g cru / pièce
-            {bakeLoss ? ` → ${nb(cooked, 1)} g cuit (perte cuisson ${nb(bakeLoss, 1)} %)` : ""}
+        {wc && r.kind === "PRODUIT_FINI" && (
+          <p className={`mt-2 rounded-md px-2 py-1 text-sm ${wc.alert ? "border border-amber-200 bg-amber-50 text-amber-900" : "text-brun"}`}>
+            Contrôle du poids : lot cru {nb(raw.grams, 0)} g{raw.complete ? "" : " (hors ingrédients à la pièce)"} ÷ {nb(r.yield_units)} = {nb(wc.rawPerPiece, 1)} g cru / pièce
+            {bakeLoss ? ` → ${nb(wc.cooked, 1)} g cuit (perte cuisson ${nb(bakeLoss, 1)} %)` : ""}
             {r.unit_weight_g ? ` · poids unitaire saisi ${nb(r.unit_weight_g, 1)} g` : ""}
-            {gap != null && Math.abs(gap) > 0.03 ? ` ⚠ écart ${gap > 0 ? "+" : ""}${pct(gap)}` : ""}
+            {wc.alert && wc.gap != null ? ` ⚠ écart ${wc.gap > 0 ? "+" : ""}${pct(wc.gap)}` : ""}
           </p>
         )}
         {breakdown && r.cogs != null && r.cogs > 0 && (
